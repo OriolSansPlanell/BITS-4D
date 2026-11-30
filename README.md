@@ -101,6 +101,11 @@ back to voxels.
   placed from its **attenuation coefficients**, calibrated on two drawn
   materials. Materials occupying more than one place on the histogram can be
   described by several clouds (*Allow irregular material shapes*).
+- **Noisy series** — optionally denoise the two channels together, read
+  mixed voxels at boundaries and follow each voxel through the series
+  (control materials held fixed, a new phase absent before it forms). Off by
+  default; the second needs registered timepoints
+  ([docs/validation.md](docs/validation.md#10-the-series-model)).
 - **Alignment check** — measures the offset between the X-ray and neutron
   volumes (mutual information) and corrects whole-voxel offsets in memory.
 - **Validated reproducibly** — `python -m validation.run` scores BiTS and

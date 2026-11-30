@@ -204,6 +204,38 @@ class MaterialPanel(QWidget):
         )
         options_layout.addWidget(self.flexible_check)
 
+        self.neighbourhood_check = QCheckBox(
+            "Use each voxel's surroundings"
+        )
+        self.neighbourhood_check.setChecked(False)
+        self.neighbourhood_check.setToolTip(
+            "Cleans the noise out of the two channels together before the\n"
+            "materials are measured, and reads a voxel that lies between\n"
+            "two touching materials as part of the one it holds more of.\n\n"
+            "Helps most on noisy data. A layer thinner than about two\n"
+            "voxels can be lost to its neighbours, so check thin phases in\n"
+            "the result. Takes more time and memory than the standard run."
+        )
+        self.neighbourhood_check.toggled.connect(self._on_surroundings_toggled)
+        options_layout.addWidget(self.neighbourhood_check)
+
+        self.time_check = QCheckBox("Follow each voxel through the series")
+        self.time_check.setChecked(False)
+        # Measured only together with the option above
+        self.time_check.setEnabled(False)
+        self.time_check.setToolTip(
+            "Reads all timepoints of a voxel together instead of one at a\n"
+            "time. A material marked 'Stays unchanged' keeps exactly its\n"
+            "voxels: none joins it and none leaves it. A material defined\n"
+            "on a later timepoint is taken to be absent at the first one\n"
+            "and to stay once it has formed.\n\n"
+            "Only valid when the timepoints are registered to each other:\n"
+            "a voxel must be the same place in the sample throughout. The\n"
+            "run measures this and tells you if it is not the case.\n"
+            "The preview of a single timepoint does not use it."
+        )
+        options_layout.addWidget(self.time_check)
+
         self.lock_check = QCheckBox("Lock material definitions")
         self.lock_check.setChecked(True)
         self.lock_check.setToolTip(
@@ -260,7 +292,17 @@ class MaterialPanel(QWidget):
 
         layout.addStretch()
 
+    def _on_surroundings_toggled(self, checked):
+        self.time_check.setEnabled(bool(checked) and self.lock_check.isChecked())
+        if not checked:
+            self.time_check.setChecked(False)
+
     def _on_lock_toggled(self, checked):
+        # Both read the series against fixed definitions
+        self.neighbourhood_check.setEnabled(bool(checked))
+        self.time_check.setEnabled(
+            bool(checked) and self.neighbourhood_check.isChecked()
+        )
         self.lock_warning.setText(
             "" if checked else
             "Definitions will be allowed to move. Check the control materials "
@@ -369,6 +411,13 @@ class MaterialPanel(QWidget):
             "find_mixed_boundaries": self.find_mixed_boundaries,
             "lock_definitions": self.lock_definitions,
             "max_components": 3 if self.flexible_check.isChecked() else 1,
+            "use_surroundings": (
+                self.neighbourhood_check.isEnabled()
+                and self.neighbourhood_check.isChecked()
+            ),
+            "follow_through_series": (
+                self.time_check.isEnabled() and self.time_check.isChecked()
+            ),
         }
 
     # ── results ──────────────────────────────────────────────────────────

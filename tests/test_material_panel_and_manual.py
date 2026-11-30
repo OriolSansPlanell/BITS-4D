@@ -41,6 +41,38 @@ def panel(qapp):
     return widget
 
 
+# ── the series options ───────────────────────────────────────────────────────
+
+def test_the_series_options_are_off_until_ticked(panel):
+    settings = panel.settings()
+    assert settings["use_surroundings"] is False
+    assert settings["follow_through_series"] is False
+    assert not panel.time_check.isEnabled()
+
+
+def test_following_voxels_needs_the_surroundings_option(panel):
+    """The two were measured together; the second is not offered alone."""
+    panel.neighbourhood_check.setChecked(True)
+    assert panel.time_check.isEnabled()
+    panel.time_check.setChecked(True)
+    assert panel.settings()["use_surroundings"] is True
+    assert panel.settings()["follow_through_series"] is True
+
+    panel.neighbourhood_check.setChecked(False)
+    assert not panel.time_check.isChecked()
+    assert panel.settings()["follow_through_series"] is False
+
+
+def test_the_series_options_need_locked_definitions(panel):
+    panel.neighbourhood_check.setChecked(True)
+    panel.time_check.setChecked(True)
+    panel.lock_check.setChecked(False)
+    assert panel.settings()["use_surroundings"] is False
+    assert panel.settings()["follow_through_series"] is False
+    panel.lock_check.setChecked(True)
+    assert panel.settings()["follow_through_series"] is True
+
+
 # ── the materials list ───────────────────────────────────────────────────────
 
 def test_materials_appear_with_their_source_and_size(panel):

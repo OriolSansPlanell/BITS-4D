@@ -242,6 +242,106 @@ def check_series_alignment(dataset, timepoints: Optional[Sequence[int]] = None,
     return results
 
 
+#: Above this distance from the reference (voxels) the health check advises
+#: against following each voxel through the series. On 100 simulated cells
+#: a displacement of 0.25 voxel per timepoint cost nothing, 0.5 voxel a third
+#: of the gain, and at one voxel the step was useless or harmful
+#: (docs/validation.md, section 10).
+SERIES_ALIGNMENT_LIMIT = 0.25
+
+
+def _plane_shift(reference, moving):
+    """Displacement of one 2-D image against another, to 1/20 of a pixel."""
+    try:
+        from skimage.registration import phase_cross_correlation
+    except ImportError as error:              # optional dependency
+        raise RuntimeError(
+            "Measuring the displacement between timepoints needs "
+            "scikit-image (pip install scikit-image)."
+        ) from error
+    try:
+        back = phase_cross_correlation(reference, moving, upsample_factor=20,
+                                       normalization=None)[0]
+    except TypeError:                         # scikit-image before 0.19
+        back = phase_cross_correlation(reference, moving, upsample_factor=20)[0]
+    return -float(back[0]), -float(back[1])
+
+
+def displacement_between(reference, moving, min_structure: float = 0.01):
+    """Rigid displacement ``(dz, dy, dx)`` of *moving* against *reference*.
+
+    Both are volumes of one modality at two timepoints. The volumes are
+    averaged along each axis in turn and the two images cross-correlated
+    (not whitened, so it stays usable at low dose); every component comes
+    out of two of the three projections and the two are averaged. Averaging
+    along an axis keeps a rigid translation intact and removes most of the
+    noise.
+
+    An axis along which the sample has no structure (an extruded geometry)
+    cannot show a displacement; its component is returned as 0 rather than
+    guessed. The mean profile along the axis must vary by *min_structure*
+    of the volume's spread, and by clearly more than noise alone would make
+    it vary.
+    """
+    from model.series_model import noise_level
+
+    reference = _prepared(reference, 0.0)
+    moving = _prepared(moving, 0.0)
+    if reference.shape != moving.shape or reference.ndim != 3:
+        raise ValueError("both volumes must be 3-D and of one shape")
+    spread = float(reference.std()) or 1.0
+    noise = noise_level(reference)
+    structured = []
+    for axis in range(3):
+        others = tuple(a for a in range(3) if a != axis)
+        averaged = reference.size / reference.shape[axis]
+        variation = float(reference.mean(axis=others).std())
+        structured.append(variation >= min_structure * spread
+                          and variation > 4.0 * noise / np.sqrt(averaged))
+    estimates = {0: [], 1: [], 2: []}
+    for axis in range(3):
+        kept = [a for a in range(3) if a != axis]
+        found = _plane_shift(reference.mean(axis=axis), moving.mean(axis=axis))
+        for component, value in zip(kept, found):
+            estimates[component].append(value)
+    return tuple(
+        float(np.mean(estimates[axis])) if structured[axis] else 0.0
+        for axis in range(3)
+    )
+
+
+def series_displacement(dataset, reference: int = 0,
+                        timepoints: Optional[Sequence[int]] = None,
+                        channel: str = "xray", cancel_check=None):
+    """How far each timepoint sits from the reference one.
+
+    ``[(timepoint, (dz, dy, dx))]`` in voxels, the reference left out.
+    This is the check for the series model's time step, which assumes a
+    voxel is the same place in the sample at every timepoint.
+
+    Measured on one modality (*channel*, ``'xray'`` or ``'neutron'``). Use
+    the one in which the changing phase shows least: a sample that changes
+    pulls the estimate with it. On the simulated cells the X-ray estimate
+    was within 0.02 voxel and the neutron one, where the product is
+    visible, 0.16 voxel off on average.
+    """
+    if channel not in ("xray", "neutron"):
+        raise ValueError("channel must be 'xray' or 'neutron'")
+    pick = 1 if channel == "xray" else 0
+    if timepoints is None:
+        timepoints = range(dataset.num_timepoints)
+    fixed = dataset.get_volume_at_time(int(reference))[pick]
+    results = []
+    for timepoint in timepoints:
+        if int(timepoint) == int(reference):
+            continue
+        if cancel_check:
+            cancel_check()
+        moving = dataset.get_volume_at_time(int(timepoint))[pick]
+        results.append((int(timepoint), displacement_between(fixed, moving)))
+    return results
+
+
 def _integer_shift(volume, offset):
     """Shift by whole voxels (a copy with NaN in the vacated margin)."""
     volume = np.asarray(volume, dtype=np.float32)

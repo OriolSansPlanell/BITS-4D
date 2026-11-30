@@ -94,12 +94,18 @@ def run_health_check(
     control_tolerance: float = 0.02,
     coverage_step: float = 0.02,
     mixing_report: Optional[Dict[str, dict]] = None,
+    series_alignment: Optional[Sequence[tuple]] = None,
+    alignment_limit: Optional[float] = None,
 ) -> HealthReport:
     """Check a finished series before its numbers are used.
 
     *outcome* is a :class:`~model.locked.SeriesSegmentation`.
     *control_materials* are the classes the user marked as not changing;
     if one of them moves, the segmentation is wrong, not the sample.
+    *series_alignment* is ``[(timepoint, (dz, dy, dx))]`` from
+    :func:`model.registration.series_displacement`; it is only judged when
+    the run followed each voxel through the series, which is what depends
+    on it.
     """
     report = HealthReport()
     entries = list(getattr(outcome, "timepoints", []))
@@ -346,6 +352,48 @@ def run_health_check(
             "Those voxels are excluded, because a material can only be "
             "identified where both measurements exist.",
         ))
+
+    # ── the series model's assumptions ───────────────────────────────────
+    series = getattr(outcome, "series_model", None) or {}
+    if series.get("time_model"):
+        reference = series.get("reference", 0)
+        settings = series.get("settings")
+        if getattr(settings, "absent_at_reference", True):
+            for name, defined_at in series.get("new_classes", []):
+                report.findings.append(Finding(
+                    "series model", Status.PASS,
+                    f"'{name}' was defined at timepoint {defined_at}, so it "
+                    f"is taken to be absent at timepoint {reference}.",
+                    "If it is already there at that timepoint, define it "
+                    "there as well.",
+                ))
+        if series_alignment:
+            from model.registration import SERIES_ALIGNMENT_LIMIT
+            limit = (SERIES_ALIGNMENT_LIMIT if alignment_limit is None
+                     else float(alignment_limit))
+            distances = [
+                (float(np.sqrt(np.sum(np.square(shift)))), int(timepoint))
+                for timepoint, shift in series_alignment
+            ]
+            worst, where = max(distances)
+            if worst > limit:
+                report.findings.append(Finding(
+                    "timepoints aligned", Status.WARN,
+                    f"Timepoint {where} sits {worst:.2f} voxels away from "
+                    f"timepoint {reference}.",
+                    "Following each voxel through the series assumes a voxel "
+                    "is the same place in the sample at every timepoint. "
+                    "Register the series before loading it, or untick "
+                    "'Follow each voxel through the series'. A sample that "
+                    "itself changes a great deal can also read as a shift.",
+                ))
+            else:
+                report.findings.append(Finding(
+                    "timepoints aligned", Status.PASS,
+                    f"Every timepoint sits within {limit:g} voxels of "
+                    f"timepoint {reference} (largest distance "
+                    f"{worst:.2f}).",
+                ))
 
     # ── mixed boundaries sit between their materials ─────────────────────
     if mixing_report:

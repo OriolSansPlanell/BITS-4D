@@ -128,6 +128,38 @@ def test_model_segmentation_labels_every_timepoint(window, monkeypatch):
         assert layers
 
 
+def test_the_surroundings_option_runs_the_series_model(window, monkeypatch):
+    pytest.importorskip("skimage")
+    _segment_two_classes(window, monkeypatch)
+    _configure_panel(window)
+    window.material_panel.neighbourhood_check.setChecked(True)
+    window._on_model_segmentation()
+
+    result = window.model_result
+    assert result is not None
+    assert len(result) == window.dataset.num_timepoints
+    assert result.series_model["time_model"] is False
+    counts = [entry.voxel_counts["Deposit"] for entry in result.timepoints]
+    assert counts[0] > counts[-1]
+
+
+def test_a_control_that_gains_voxels_is_refused_when_followed_through_time(
+        window, monkeypatch):
+    """Here the control material takes over the voxels the deposit leaves.
+    Followed through the series, a control keeps exactly its voxels, so
+    those voxels match nothing — and the run says so instead of applying."""
+    pytest.importorskip("skimage")
+    _segment_two_classes(window, monkeypatch)
+    _configure_panel(window)
+    window.material_panel.neighbourhood_check.setChecked(True)
+    window.material_panel.time_check.setChecked(True)
+    window.model_result = None
+    window._on_model_segmentation()
+
+    assert window.model_result is None
+    assert "not reliable" in window.material_panel.status_label.text()
+
+
 def test_model_segmentation_follows_a_shrinking_material(window, monkeypatch):
     """A real change in the sample has to come through as a real change."""
     _segment_two_classes(window, monkeypatch)

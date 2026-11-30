@@ -89,13 +89,19 @@ def run_bits(phantom: Phantom, smoothing="auto", max_components: int = 1,
              birth: bool = True, bins: int = 128, n_sweeps: int = 6,
              predict: Sequence[str] = (), references=("Air", "Aluminium"),
              coefficient_error: float = 0.0,
-             return_details: bool = False):
+             return_details: bool = False,
+             series_model=None, controls: Sequence[str] = ()):
     """Locked mode, set up exactly as the application sets it up.
 
     Classes in *predict* get no region: they are placed from their
     attenuation coefficients, calibrated on *references* (see
     :mod:`model.calibration`); *coefficient_error* scales their
     coefficients by ``1 + error`` to see what an inaccurate table costs.
+
+    *series_model* (``True`` or a
+    :class:`~model.series_model.SeriesModelSettings`) runs the series
+    model; *controls* are then the materials marked "Stays unchanged",
+    which its time step holds fixed.
     """
     import warnings
     from model import ClassLibrary, LockedSegmenter
@@ -104,6 +110,10 @@ def run_bits(phantom: Phantom, smoothing="auto", max_components: int = 1,
 
     defs = definitions(phantom, birth=birth)
     defs = {name: entry for name, entry in defs.items() if name not in predict}
+    if series_model:
+        return _run_bits_series(phantom, defs, smoothing, max_components,
+                                bins, n_sweeps, series_model, controls,
+                                return_details)
     sources = {}
     for name, (t, mask) in defs.items():
         n_t, x_t = phantom.neutron[t], phantom.xray[t]
@@ -158,6 +168,32 @@ def run_bits(phantom: Phantom, smoothing="auto", max_components: int = 1,
     if return_details:
         return labels, dict(library=library, outcome=outcome, sweep=sweep,
                             smoothing=strength, segmenter=segmenter)
+    return labels
+
+
+def _run_bits_series(phantom, defs, smoothing, max_components, bins,
+                     n_sweeps, series_model, controls, return_details):
+    """Locked mode with the series model, through the application's own
+    entry point (:func:`model.series_model.run_series_model`)."""
+    from model.series_model import SeriesModelSettings, run_series_model
+    from model.spatial_prior import ROIDerivedMRF
+
+    settings = (series_model if isinstance(series_model, SeriesModelSettings)
+                else SeriesModelSettings())
+    segmenter, outcome, library = run_series_model(
+        PhantomDataset(phantom), defs, 0, *histogram_edges(phantom, bins),
+        settings=settings, controls=controls,
+        prior=ROIDerivedMRF(beta=1.0, n_sweeps=n_sweeps),
+        smoothing=smoothing, max_components=max_components, bins=bins,
+    )
+    labels = np.stack([
+        _to_class_order(entry.labels, library.names, phantom.classes)
+        for entry in outcome.timepoints
+    ])
+    if return_details:
+        return labels, dict(library=library, outcome=outcome,
+                            sweep=outcome.smoothing_sweep,
+                            smoothing=outcome.smoothing, segmenter=segmenter)
     return labels
 
 

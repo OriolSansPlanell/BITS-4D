@@ -143,6 +143,77 @@ Two safeguards:
   phase returns it is the *same* component, so its time series is continuous
   across the gap.
 
+## Reading the series as a whole (the series model)
+
+Locked mode decides a voxel from its two values at one timepoint. That makes
+it order-independent and hard to break, and it is also why a pixel
+classifier with neighbourhood features does better on noisy data: two
+numbers per voxel against a dozen. `model/series_model.py` keeps the fixed
+definitions and gives the decision more to work with. Two options on the
+Materials tab switch it on; both are off by default.
+
+*Use each voxel's surroundings*
+
+- **The channels are denoised together** (vector total variation, Chambolle;
+  strength 1 in units of each channel's measured noise). An edge in either
+  channel is an edge in both. The classes are defined on the denoised
+  volumes, so their clouds are tighter.
+- **Mixed voxels are read at boundaries.** Where two classes that touch at
+  the reference are both present within a 3 × 5 × 5 box, a voxel may be read
+  as `a·A + (1 − a)·B` with `a` between ½ and 1 and counts for A. The
+  mixture has the mean of the two covariances, the weight of the *smaller*
+  class and a penalty of `2·(1 − a)·2` — nothing at a pure voxel, 2 at an
+  even mix. Without the "both present nearby" and "smaller weight" limits a
+  large class takes a small one by way of a mixture.
+- **A new class's boundaries are re-priced.** The boundary costs are learned
+  at the reference, where a class that forms later touches nothing, so its
+  boundaries sat at the cap for "never seen". They are set to the median
+  cost of the boundaries that exist.
+- **Seams are filled before the costs are learned.** A voxel in no region
+  counts as class 0 when the contacts are counted. Tight classes leave a
+  seam of such voxels along every interface, which made both neighbours
+  touch class 0 and never each other; each takes the class of the nearest
+  labelled voxel first.
+
+*Follow each voxel through the series* (needs the option above)
+
+- Forward–backward over the classes plus Unclassified, per voxel. A control
+  material never changes state: none of its voxels leaves and no voxel
+  joins. A class defined after the reference is impossible at the reference,
+  can be entered and is not left. Every other state is left with
+  probability 0.05 per step. The result — `log P(class at t | whole series)`
+  — replaces the per-timepoint score.
+- **It assumes registered timepoints.** `model.registration.series_displacement`
+  measures how far each timepoint sits from the reference (cross-correlation
+  of the X-ray projections) and the health check warns above 0.25 voxel,
+  the largest displacement at which the step lost nothing on the 100
+  simulated cells.
+
+The smoothing search, the guards and the health check are unchanged:
+`SeriesSegmenter` subclasses `LockedSegmenter` and only replaces where a
+timepoint's class scores come from. Scores are per voxel instead of per
+histogram bin — `4·(K + 1)` bytes per voxel and timepoint, for the whole
+series at once when voxels are followed through it, plus 8 for the denoised
+pair — kept in memory up to `memory_budget_gb` (default 4) and in a
+temporary folder beyond.
+
+```python
+from model.series_model import SeriesModelSettings, run_series_model
+
+segmenter, outcome, library = run_series_model(
+    dataset,
+    {"Casing": (0, casing_mask), "Product": (5, product_mask), ...},
+    reference=0,
+    neutron_edges=histogram.x_edges, xray_edges=histogram.y_edges,
+    settings=SeriesModelSettings(time=True),
+    controls=["Casing"],
+)
+findings = segmenter.check_guards(outcome)        # empty when acceptable
+```
+
+Measurements, and what has not been measured yet, are in
+[validation.md](validation.md#10-the-series-model).
+
 ## Partial-volume classes
 
 Some "classes" are not phases at all: they are mixing lines running between

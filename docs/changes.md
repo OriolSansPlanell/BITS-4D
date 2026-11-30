@@ -1,6 +1,32 @@
 # Bug-fix and cleanup notes
 
-## Virtual crop and axial profile (latest)
+## The series model (latest)
+
+Locked mode read each voxel from its two values at one timepoint. Two
+options on the Materials tab, both off by default, give it more:
+
+* **Use each voxel's surroundings** — the two channels are denoised together
+  and the materials measured on the result; a voxel between two touching
+  materials that are both present nearby is read as a mixture and goes to
+  the larger share; the boundaries of a material that forms later are priced
+  like the boundaries that exist; seams between the reference regions are
+  filled before the boundary costs are learned.
+* **Follow each voxel through the series** — forward–backward per voxel: a
+  control material keeps exactly its voxels, a material defined on a later
+  timepoint is absent at the reference and stays once formed. Needs
+  registered timepoints; the run measures the displacement of every
+  timepoint (`model.registration.series_displacement`) and the health check
+  reports it.
+
+`model/series_model.py` (`SeriesSegmenter`, a `LockedSegmenter` whose class
+scores are per voxel; `run_series_model`, the whole run), so the smoothing
+search, guards and health check apply unchanged. `LockedSegmenter` gained two
+small hooks for it (`_match_table_for`, `_timepoint_result`) and behaves as
+before. `validation.methods.run_bits(series_model=True)` runs it on the
+phantom. Needs scikit-image. Measurements and open points:
+[validation.md](validation.md#10-the-series-model).
+
+## Virtual crop and axial profile
 
 Segmenting a planar cell from the bivariate histogram alone is hard when the
 housing, plungers and several thin layers share one cloud. Two additions on

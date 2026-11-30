@@ -251,6 +251,99 @@ process on a 4-core cloud container. Peak memory is what the pass allocates
   tried. Timepoints are independent in locked mode but are processed one
   after another.
 
+## 10. The series model
+
+The two options *Use each voxel's surroundings* and *Follow each voxel
+through the series* ([model_segmentation.md](model_segmentation.md)).
+
+**On this phantom**, through the application's entry point
+(`run_series_model`: automatic smoothing, guards), five seeds, mean Dice;
+the noise is scaled from the default:
+
+| noise | standard | surroundings | surroundings + through the series |
+|---|---|---|---|
+| × 1 | 0.932 | 0.899 | 0.935 |
+| × 2.5 | 0.831 | 0.922 | 0.961 |
+| × 4 | 0.679 | 0.926 | 0.966 |
+
+- The gain grows with the noise. At the default noise the two are level.
+- **Thin layers are the cost.** The product is one voxel thick at T1 and two
+  at T2. At the default noise the standard run finds it there (Dice 0.86,
+  mean of the two timepoints) and the series model mostly does not (0.19):
+  a layer under the blur width is a mixture of three materials, and the
+  tight classes read it as the boundary between its neighbours. With more
+  noise the classes are wider and the difference closes (0.58 against 0.27
+  at × 2.5).
+- Followed through the series, no voxel is labelled as product before the
+  product exists. The standard run labels some at T0 in every seed.
+- No series-model run was refused by the guards (15 runs each); the search
+  usually settles at no smoothing, because the denoised evidence is already
+  smooth.
+
+**On 100 simulated cells.** The model was developed outside the application
+on tomographic series simulated with DIANA (100 cells, 7 dose levels, 64 to
+512 voxels across; scripts and reports with the manuscript, not in this
+repository). Mean Dice, all doses pooled, each class defined from the grown
+region's own voxels, smoothing fixed at 1, no guards:
+
+| | 64 | 128 | 256 | 512 |
+|---|---|---|---|---|
+| locked mode, per voxel | 0.793 | 0.874 | 0.919 | 0.948 |
+| both options | 0.832 | 0.920 | 0.958 | 0.975 |
+| random forest (12 neighbourhood features) | 0.867 | 0.909 | 0.946 | 0.966 |
+| the same forest followed through the series | 0.891 | 0.933 | 0.962 | 0.979 |
+
+`model/series_model.py` is that prototype moved here. On 15 of its datasets
+(64 and 128 voxels, three dose levels) the two give the same label for every
+voxel, with and without the time step.
+
+What differs from the 100-cell run, and what is still open:
+
+- **Seam filling is new.** It was added when this phantom's eroded regions
+  left every interface unlabelled. On the same 15 datasets it changed mean
+  Dice by +0.007 on average and lowered it on none; it is not in the table
+  above.
+- **The application's own path has not been run on the 100 cells**: regions
+  as *Segment Current* produces them (every voxel inside the histogram
+  region, not the grown region's own), the automatic smoothing, the guards.
+- One real series has not been segmented with it.
+
+**Displacement between timepoints** (same 100 cells, 128 and 256 voxels,
+`diana_bits_model.py --misregistration`). Every timepoint after the first
+was displaced in the slice plane, each in its own random direction; the
+displacement is applied to the cell before projection, so nothing is
+interpolated. What following each voxel through the series adds to the mean
+Dice:
+
+| | 0 | 0.25 | 0.5 | 1 voxel | 1 voxel, registered |
+|---|---|---|---|---|---|
+| series model, 128 | +0.013 | +0.012 | +0.008 | −0.005 | +0.014 |
+| series model, 256 | +0.012 | +0.012 | +0.009 | +0.002 | +0.012 |
+| random forest, 128 | +0.023 | +0.022 | +0.019 | +0.007 | +0.023 |
+| random forest, 256 | +0.016 | +0.015 | +0.014 | +0.009 | +0.016 |
+
+- 0.25 voxel costs nothing; that is the limit in the health check. The loss
+  beyond it is at the borders of the control materials, which the step
+  keeps where they were at the reference (casing −0.040 and −0.023 at one
+  voxel).
+- A rigid registration on the X-ray volumes (cross-correlation, cubic
+  resampling) restores everything. It leaves 0.027 voxel on average and
+  more than 0.25 in 2% of the series, where the growing product shifts the
+  correlation. On the neutron volumes, where the product shows, a pilot
+  left 0.16: measure on the modality in which the change shows least.
+- **Most of what the step adds to the series model is the reference
+  timepoint.** There the product is absent and scores 1 if no voxel is
+  assigned to it, 0 otherwise; the step makes that 1 by construction. With
+  the product scored only where it exists the step adds +0.005 and +0.002
+  (128, 256), nothing at 0.5 voxel and costs 0.015 and 0.009 at one voxel.
+- **Without the step the series model is level with the random forest**
+  (0.907 against 0.909 at 128 voxels, 0.946 against 0.946 at 256;
+  differences −0.002 [−0.011, +0.006] and −0.001 [−0.008, +0.006]), at
+  every displacement. The lead of "both options" over the forest in the
+  table above is the reference-timepoint score: with the product scored
+  only where it exists the two are level from 128 voxels (+0.002, +0.003,
+  −0.001 at 128, 256, 512).
+
 ## What this does not show
 
 - **Real data.** The phantom has piecewise-constant materials, Gaussian noise
