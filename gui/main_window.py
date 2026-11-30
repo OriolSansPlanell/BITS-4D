@@ -4804,7 +4804,52 @@ class BiTS4DMainWindow(QMainWindow):
         )
         neutron_reference, xray_reference = self.dataset.get_volume_at_time(reference)
 
+        use_series_model = bool(
+            settings.get("use_surroundings")
+            or settings.get("follow_through_series")
+        )
+
+        def series_operation(progress_callback=None, cancel_check=None):
+            """The same run with the series model (model/series_model.py)."""
+            from model.series_model import SeriesModelSettings, run_series_model
+
+            surroundings = bool(settings.get("use_surroundings"))
+
+            def amend(library, sources):
+                predicted = self._physics_library(sources)
+                if predicted is None:
+                    return library
+                from model.calibration import merge_libraries
+                library = merge_libraries(library, predicted)
+                for material in library:
+                    if material.name in settings["control_materials"]:
+                        material.inert = True
+                return library
+
+            return run_series_model(
+                self.dataset, definitions, reference,
+                self.global_histogram.x_edges, self.global_histogram.y_edges,
+                settings=SeriesModelSettings(
+                    time=bool(settings.get("follow_through_series")),
+                    neighbourhood=surroundings, mixtures=surroundings,
+                ),
+                reference_masks=masks,
+                controls=settings["control_materials"],
+                smoothing=(
+                    "auto" if settings["smoothing_mode"] == "auto"
+                    else settings["smoothing_strength"]
+                ),
+                timepoints=timepoints,
+                max_components=settings.get("max_components", 1),
+                bins=self.histogram_engine.bins,
+                amend_library=amend,
+                progress_callback=progress_callback,
+                cancel_check=cancel_check,
+            )
+
         def operation(progress_callback=None, cancel_check=None):
+            if use_series_model:
+                return series_operation(progress_callback, cancel_check)
             if progress_callback:
                 progress_callback(2, "Reading the materials you defined...")
             valid = build_valid_mask(neutron_reference, xray_reference)
@@ -4956,6 +5001,9 @@ class BiTS4DMainWindow(QMainWindow):
             outcome,
             control_materials=library.inert_names,
             mixing_report=mixing_report,
+            series_alignment=(
+                getattr(outcome, "series_model", None) or {}
+            ).get("alignment"),
         )
         self.health_report = report
 
@@ -4977,6 +5025,13 @@ class BiTS4DMainWindow(QMainWindow):
                 "materials, and whether the usable data changes — need the "
                 "whole series to mean anything.",
             ]
+            if settings and settings.get("follow_through_series"):
+                lines += [
+                    "",
+                    "The preview read this timepoint on its own. Following "
+                    "each voxel through the series happens when all "
+                    "timepoints are run.",
+                ]
 
         show = (
             QMessageBox.warning if report.status is Status.FAIL

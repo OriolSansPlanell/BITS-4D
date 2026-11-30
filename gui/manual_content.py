@@ -820,6 +820,30 @@ coefficient at the effective energy of your spectrum.</p>
 <p>Tick <i>Allow irregular material shapes</i> on the Materials tab. Each
 material is then described by as many clouds as its own voxels support (up
 to three), instead of one ellipse that may cover a neighbour.</p>
+
+<h2>Noisy data: use more than the two values of a voxel</h2>
+<p>The standard run decides each voxel from its neutron and X-ray value at
+one timepoint. Two options on the Materials tab give it more to go on. Both
+are off unless you tick them.</p>
+<p><i>Use each voxel's surroundings</i> cleans the noise out of the two
+channels together, keeping an edge that either of them shows, and measures
+the materials on the cleaned volumes, so their clouds are tighter. A voxel
+that lies between two touching materials is read as holding some of each and
+goes to the one it holds more of. This helps most on noisy data. A layer
+thinner than about two voxels can be lost to its neighbours, so look at thin
+phases in the result.</p>
+<p><i>Follow each voxel through the series</i> reads all timepoints of a
+voxel together. A control material keeps exactly its voxels: none joins it
+and none leaves it, so only mark a material <i>Stays unchanged</i> if that
+is true of it. A material defined on a later timepoint is taken to be absent
+at the first one and to stay once it has formed. Every other material may
+change at any timepoint.</p>
+<div class="warn"><b>The timepoints must be registered to each other.</b>
+Following a voxel through the series assumes it is the same place in the
+sample every time. The run measures how far each timepoint sits from the
+first and the health check says so when it is more than a quarter of a
+voxel. Register the series before loading it, or leave this option off.
+<i>Preview this timepoint</i> never uses it.</div>
 """
 
 _MATH_ALIGNMENT = """

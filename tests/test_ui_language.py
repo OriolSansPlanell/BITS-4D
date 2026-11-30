@@ -40,6 +40,7 @@ USER_FACING = [
     "gui/time_navigation_widget.py",
     "model/health_check.py",
     "model/locked.py",
+    "model/series_model.py",
 ]
 
 #: The manual is the one place the vocabulary belongs: it exists to explain

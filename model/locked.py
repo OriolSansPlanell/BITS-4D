@@ -241,6 +241,9 @@ class SeriesSegmentation:
     smoothing_report: Optional[dict] = None
     pairwise_cost: Optional[np.ndarray] = None
     mode: str = "locked"
+    #: Set by the series model (model.series_model): which additions ran,
+    #: the reference timepoint and the classes taken to be absent there
+    series_model: Optional[dict] = None
 
     def __iter__(self):
         return iter(self.timepoints)
@@ -398,6 +401,16 @@ class LockedSegmenter:
                 self.prior.beta = original_beta
             per_voxel = np.where(per_voxel < 0, n_classes, per_voxel)
 
+        return self._timepoint_result(
+            per_voxel, valid, refinement, neutron_volume, xray_volume,
+            timepoint,
+        )
+
+    def _timepoint_result(self, per_voxel, valid, refinement,
+                          neutron_volume, xray_volume,
+                          timepoint: int) -> TimepointSegmentation:
+        """Package per-voxel class indices (``K`` = Unclassified) as a result."""
+        n_classes = len(self.library)
         # Shift so that Unclassified is 0 and class k is k+1
         labels = np.where(
             per_voxel >= n_classes, np.int32(UNCLASSIFIED),
@@ -425,6 +438,14 @@ class LockedSegmenter:
             ),
             refinement=refinement,
         )
+
+    def _match_table_for(self, neutron_volume, xray_volume, valid):
+        """The per-bin scores of one volume, computed once for a sweep."""
+        cache = build_histogram_cache(
+            neutron_volume, xray_volume, self.neutron_edges, self.xray_edges,
+            valid_mask=valid, store_bin_index=True,
+        )
+        return match_table(self.library, cache, self.unclassified_floor)
 
     # ── automatic smoothing strength ─────────────────────────────────────
     def auto_smoothing(
@@ -469,13 +490,8 @@ class LockedSegmenter:
         prepared = []
         for neutron, xray, when in volumes:
             valid = build_valid_mask(neutron, xray, self.validity_policy)
-            cache = build_histogram_cache(
-                neutron, xray, self.neutron_edges, self.xray_edges,
-                valid_mask=valid, store_bin_index=True,
-            )
             prepared.append((neutron, xray, when, valid,
-                             match_table(self.library, cache,
-                                         self.unclassified_floor)))
+                             self._match_table_for(neutron, xray, valid)))
 
         sweep = []
         state = []            # per volume: baseline counts, thin masks, previous labels

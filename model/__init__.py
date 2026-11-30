@@ -17,6 +17,9 @@ a hard constraint:
 * :mod:`model.temporal` — how a component may move between timepoints.
 * :mod:`model.partial_volume` — mixing lines modelled as fractions.
 * :mod:`model.segmenter` — the HMRF-EM loop that runs them.
+* :mod:`model.series_model` — locked mode reading the series as a whole:
+  each voxel followed through time, the channels denoised together, mixed
+  voxels read at boundaries.
 
 with three prerequisites the rest depends on:
 
@@ -69,6 +72,11 @@ from model.segmenter import (
     SequentialSegmenter,
     TimepointResult,
 )
+from model.series_model import (
+    EvidenceVolumes,
+    SeriesModelSettings,
+    SeriesSegmenter,
+)
 from model.spatial_prior import ROIDerivedMRF, UnaryScores, potts_cost
 from model.temporal import DriftTransition, StaticTransition, TemporalModel
 from model.validity import (
@@ -98,6 +106,9 @@ __all__ = [
     "TimepointSegmentation",
     "SegmentationRefused",
     "SMOOTHING_GRID",
+    "SeriesSegmenter",
+    "SeriesModelSettings",
+    "EvidenceVolumes",
     "run_health_check",
     "HealthReport",
     "Finding",

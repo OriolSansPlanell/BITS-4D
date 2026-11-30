@@ -152,6 +152,21 @@ coefficients, and lost a further 0.1 with coefficients 15% off
 ([validation.md](validation.md)). A predicted material that is never found
 is a warning in the health check.
 
+### Noisy data
+
+Two options on the Materials tab, both off unless ticked.
+*Use each voxel's surroundings* denoises the two channels together before
+the materials are measured and reads a voxel between two touching materials
+as part of the one it holds more of. It helps most on noisy data; a layer
+thinner than about two voxels can be lost to its neighbours.
+*Follow each voxel through the series* then reads all timepoints of a voxel
+together: a material marked *Stays unchanged* keeps exactly its voxels, and
+a material defined on a later timepoint is absent at the first and stays
+once formed. It is only valid for timepoints registered to each other; the
+health check reports how far each sits from the first
+([model_segmentation.md](model_segmentation.md),
+[validation.md](validation.md#10-the-series-model)).
+
 ### Irregular material shapes
 
 By default each material is described by a single elliptical cloud. Tick
