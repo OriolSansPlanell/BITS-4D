@@ -306,15 +306,43 @@ What differs from the 100-cell run, and what is still open:
 - **The application's own path has not been run on the 100 cells**: regions
   as *Segment Current* produces them (every voxel inside the histogram
   region, not the grown region's own), the automatic smoothing, the guards.
-- **Misregistration.** Following a voxel through the series assumes the
-  timepoints are registered. A six-cell pilot at 128 voxels, with every
-  timepoint after the first displaced in the slice plane: the time step
-  added 0.009 mean Dice at no displacement, 0.005 at 0.25 voxel, nothing at
-  0.5 and cost 0.015 at one voxel; after a rigid registration on the X-ray
-  channel (residual 0.02 voxel) it added 0.007. The 100-cell run of this
-  test is pending, and the 0.25-voxel limit in the health check is
-  provisional until then.
 - One real series has not been segmented with it.
+
+**Displacement between timepoints** (same 100 cells, 128 and 256 voxels,
+`diana_bits_model.py --misregistration`). Every timepoint after the first
+was displaced in the slice plane, each in its own random direction; the
+displacement is applied to the cell before projection, so nothing is
+interpolated. What following each voxel through the series adds to the mean
+Dice:
+
+| | 0 | 0.25 | 0.5 | 1 voxel | 1 voxel, registered |
+|---|---|---|---|---|---|
+| series model, 128 | +0.013 | +0.012 | +0.008 | −0.005 | +0.014 |
+| series model, 256 | +0.012 | +0.012 | +0.009 | +0.002 | +0.012 |
+| random forest, 128 | +0.023 | +0.022 | +0.019 | +0.007 | +0.023 |
+| random forest, 256 | +0.016 | +0.015 | +0.014 | +0.009 | +0.016 |
+
+- 0.25 voxel costs nothing; that is the limit in the health check. The loss
+  beyond it is at the borders of the control materials, which the step
+  keeps where they were at the reference (casing −0.040 and −0.023 at one
+  voxel).
+- A rigid registration on the X-ray volumes (cross-correlation, cubic
+  resampling) restores everything. It leaves 0.027 voxel on average and
+  more than 0.25 in 2% of the series, where the growing product shifts the
+  correlation. On the neutron volumes, where the product shows, a pilot
+  left 0.16: measure on the modality in which the change shows least.
+- **Most of what the step adds to the series model is the reference
+  timepoint.** There the product is absent and scores 1 if no voxel is
+  assigned to it, 0 otherwise; the step makes that 1 by construction. With
+  the product scored only where it exists the step adds +0.005 and +0.002
+  (128, 256), nothing at 0.5 voxel and costs 0.015 and 0.009 at one voxel.
+- **Without the step the series model is level with the random forest**
+  (0.907 against 0.909 at 128 voxels, 0.946 against 0.946 at 256;
+  differences −0.002 [−0.011, +0.006] and −0.001 [−0.008, +0.006]), at
+  every displacement. The lead of "both options" over the forest in the
+  table above is the reference-timepoint score: with the product scored
+  only where it exists the two are level from 128 voxels (+0.002, +0.003,
+  −0.001 at 128, 256, 512).
 
 ## What this does not show
 

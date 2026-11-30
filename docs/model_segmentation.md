@@ -185,8 +185,9 @@ Materials tab switch it on; both are off by default.
   — replaces the per-timepoint score.
 - **It assumes registered timepoints.** `model.registration.series_displacement`
   measures how far each timepoint sits from the reference (cross-correlation
-  of the X-ray projections) and the health check warns above 0.25 voxel.
-  That limit is provisional until the 100-cell misregistration run is in.
+  of the X-ray projections) and the health check warns above 0.25 voxel,
+  the largest displacement at which the step lost nothing on the 100
+  simulated cells.
 
 The smoothing search, the guards and the health check are unchanged:
 `SeriesSegmenter` subclasses `LockedSegmenter` and only replaces where a

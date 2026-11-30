@@ -243,9 +243,10 @@ def check_series_alignment(dataset, timepoints: Optional[Sequence[int]] = None,
 
 
 #: Above this distance from the reference (voxels) the health check advises
-#: against following each voxel through the series. Provisional: the
-#: 100-cell misregistration run (diana_bits_model.py --misregistration)
-#: is what will fix it.
+#: against following each voxel through the series. On 100 simulated cells
+#: a displacement of 0.25 voxel per timepoint cost nothing, 0.5 voxel a third
+#: of the gain, and at one voxel the step was useless or harmful
+#: (docs/validation.md, section 10).
 SERIES_ALIGNMENT_LIMIT = 0.25
 
 
