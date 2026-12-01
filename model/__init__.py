@@ -20,6 +20,8 @@ a hard constraint:
 * :mod:`model.series_model` — locked mode reading the series as a whole:
   each voxel followed through time, the channels denoised together, mixed
   voxels read at boundaries.
+* :mod:`model.segmentations` — the segmentations a user made: where each
+  material is defined, and which voxels a run keeps.
 
 with three prerequisites the rest depends on:
 
@@ -72,6 +74,12 @@ from model.segmenter import (
     SequentialSegmenter,
     TimepointResult,
 )
+from model.segmentations import (
+    SegmentationMemory,
+    group_layers,
+    held_segmentations,
+    latest_definitions,
+)
 from model.series_model import (
     EvidenceVolumes,
     SeriesModelSettings,
@@ -109,6 +117,10 @@ __all__ = [
     "SeriesSegmenter",
     "SeriesModelSettings",
     "EvidenceVolumes",
+    "SegmentationMemory",
+    "group_layers",
+    "held_segmentations",
+    "latest_definitions",
     "run_health_check",
     "HealthReport",
     "Finding",

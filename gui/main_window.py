@@ -65,6 +65,9 @@ class BiTS4DMainWindow(QMainWindow):
         self.global_histogram = None
         # Result of the last model-based run, kept for inspection/export
         self.model_result = None
+        # Which layers are the user's own segmentations and which a run
+        # wrote (model.segmentations.SegmentationMemory), made when needed
+        self.segmentation_memory = None
         self._manual_window = None
         # segmentation_masks: {timepoint -> [(mask_3d, color, name), ...]}
         # Each entry is one coloured segmentation layer for that timepoint.
@@ -443,6 +446,9 @@ class BiTS4DMainWindow(QMainWindow):
         )
         self.material_panel.run_requested.connect(
             lambda: self._run_material_tracking(preview=False)
+        )
+        self.material_panel.forget_kept_requested.connect(
+            self._forget_kept_segmentations
         )
         tab_materials = QWidget()
         tr_layout = QVBoxLayout()
@@ -1098,6 +1104,8 @@ class BiTS4DMainWindow(QMainWindow):
         self._last_hidden_classes = set()
         self._clear_layer_shapes()
         self.model_result = None
+        if getattr(self, "segmentation_memory", None) is not None:
+            self.segmentation_memory.clear()
         self._last_kmeans_cluster_selections = []
         self._cluster_timepoint = None
         self.physics_materials = None
@@ -2588,6 +2596,8 @@ class BiTS4DMainWindow(QMainWindow):
         if not discard_segmentation:
             return
 
+        if getattr(self, "segmentation_memory", None) is not None:
+            self.segmentation_memory.forget(name=name)
         removed = 0
         for timepoint in list(self.segmentation_masks):
             layers = self.segmentation_masks[timepoint]
@@ -4689,27 +4699,64 @@ class BiTS4DMainWindow(QMainWindow):
             return "Otsu"
         return "drawn"
 
+    def _material_segmentations(self, reference):
+        """Every material and where it is segmented.
+
+        ``{name: [(timepoint, mask), ...]}`` from the layers on screen, in
+        panel order: the materials of the reference timepoint first.
+        """
+        from model.segmentations import group_layers
+
+        return group_layers(
+            {
+                timepoint: self._visible_layers(timepoint)
+                for timepoint in range(self.dataset.num_timepoints)
+            },
+            first=reference,
+        )
+
     def _material_definitions(self, reference):
         """Every material and the timepoint it is defined at.
 
         ``{name: (timepoint, mask)}``, in panel order. A material present at
         the reference timepoint is defined there. One that is not — a phase
         that only appears later, like a reaction product or a time-series
-        transient phase — is defined at the first timepoint where it has
-        voxels, instead of being impossible to define at all.
+        transient phase — is defined at the last timepoint where it has
+        voxels, where it is most developed: at its first appearance a layer
+        is a voxel or two thick and most of its voxels are shared with a
+        neighbour (see model/segmentations.py).
         """
-        definitions = {}
-        order = [reference] + [
-            t for t in range(self.dataset.num_timepoints) if t != reference
-        ]
-        for timepoint in order:
-            for mask, _color, name in self._visible_layers(timepoint):
-                if name in definitions:
-                    continue
-                mask = np.asarray(mask, dtype=bool)
-                if mask.any():
-                    definitions[name] = (timepoint, mask)
-        return definitions
+        from model.segmentations import latest_definitions
+
+        return latest_definitions(
+            self._material_segmentations(reference), reference
+        )
+
+    def _segmentation_memory(self):
+        if getattr(self, "segmentation_memory", None) is None:
+            from model.segmentations import SegmentationMemory
+            self.segmentation_memory = SegmentationMemory()
+        return self.segmentation_memory
+
+    def _user_layers(self):
+        """The layers on screen that no run wrote, per timepoint."""
+        memory = self._segmentation_memory()
+        return {
+            timepoint: [
+                layer for layer in self._visible_layers(timepoint)
+                if not memory.is_result(timepoint, layer[2], layer[0])
+            ]
+            for timepoint in range(self.dataset.num_timepoints)
+        }
+
+    def _forget_kept_segmentations(self):
+        """Materials tab: forget the segmentations earlier runs replaced."""
+        self._segmentation_memory().forget()
+        if self.dataset:
+            self._refresh_material_panel()
+        self.status_bar.showMessage(
+            "Forgot the segmentations that earlier runs replaced"
+        )
 
     def _material_reference_timepoint(self) -> int:
         """The timepoint the material definitions are taken from."""
@@ -4729,17 +4776,28 @@ class BiTS4DMainWindow(QMainWindow):
             self.material_panel.set_materials([])
             return []
         reference = self._material_reference_timepoint()
+        definitions = self._material_definitions(reference)
+        # What a run would keep: the user's own segmentations, on screen or
+        # replaced by the result of an earlier run
+        kept = self._segmentation_memory().summary(
+            self._user_layers(), names=definitions
+        )
+
+        def where(name, timepoint):
+            timepoints = kept.get(name) or [timepoint]
+            if timepoints == [reference]:
+                return ""
+            return " (" + ", ".join(f"T{t}" for t in timepoints) + ")"
+
         materials = [
             {
                 "name": name,
-                "source": self._material_source(name) + (
-                    "" if timepoint == reference else f" (T{timepoint})"
-                ),
+                "source": self._material_source(name) + where(name, timepoint),
                 "voxels": int(np.count_nonzero(mask)),
             }
-            for name, (timepoint, mask)
-            in self._material_definitions(reference).items()
+            for name, (timepoint, mask) in definitions.items()
         ]
+        self.material_panel.set_kept_segmentations(kept)
         drawn = {m["name"] for m in materials}
         for name in (self.physics_materials or {}).get("targets", {}):
             if name not in drawn:
@@ -4791,9 +4849,29 @@ class BiTS4DMainWindow(QMainWindow):
             name for name in settings["control_materials"] if name in definitions
         ]
 
+        # The user's own segmentations are remembered before a result
+        # replaces them, whether or not this run keeps their voxels
+        from model.segmentations import (
+            appears_at, first_segmented, held_segmentations,
+        )
+        memory = self._segmentation_memory()
+        memory.collect(self._user_layers())
+        segmentations = self._material_segmentations(reference)
+        # A phase that forms later is thin where it was first segmented, so
+        # the smoothing search checks its guards there as well
+        first_timepoints = sorted(set(first_segmented(segmentations).values()))
+        # ... and the health check expects it from there on, not from the
+        # later timepoint it is defined at
+        expected_from = appears_at(segmentations, reference)
+
         if not settings["lock_definitions"]:
             self._run_adaptive_tracking(settings, reference, masks)
             return
+
+        held = (
+            held_segmentations(memory.segmentations(names=definitions))
+            if settings.get("hold_segmentations") else []
+        )
 
         from model import ClassLibrary, LockedSegmenter
         from model.spatial_prior import ROIDerivedMRF
@@ -4845,6 +4923,8 @@ class BiTS4DMainWindow(QMainWindow):
                 amend_library=amend,
                 progress_callback=progress_callback,
                 cancel_check=cancel_check,
+                held=held,
+                check_timepoints=first_timepoints,
             )
 
         def operation(progress_callback=None, cancel_check=None):
@@ -4906,7 +4986,7 @@ class BiTS4DMainWindow(QMainWindow):
                 from model.locked import smoothing_check_timepoints
                 checked = smoothing_check_timepoints(
                     self.dataset.num_timepoints, reference,
-                    [t for t, _m in definitions.values()],
+                    first_timepoints + [t for t, _m in definitions.values()],
                 )
                 strength, sweep = segmenter.auto_smoothing(
                     neutron_reference, xray_reference,
@@ -4948,6 +5028,7 @@ class BiTS4DMainWindow(QMainWindow):
             return
 
         segmenter, outcome, library = result
+        outcome.appears_at = expected_from
         self.material_panel.set_smoothing_result(
             outcome.smoothing, settings["smoothing_mode"] == "auto"
         )
@@ -4982,6 +5063,8 @@ class BiTS4DMainWindow(QMainWindow):
                     continue
                 color = self._OVERLAY_COLORS[index % len(self._OVERLAY_COLORS)]
                 self.segmentation_masks[timepoint].append((mask, color, name))
+                # Not a segmentation the user made: never kept by a later run
+                self._segmentation_memory().mark_result(timepoint, name, mask)
 
         current = self.dataset.current_timepoint
         neutron, xray = self.dataset.get_volume_at_time(current)

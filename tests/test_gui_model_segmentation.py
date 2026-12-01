@@ -160,6 +160,78 @@ def test_a_control_that_gains_voxels_is_refused_when_followed_through_time(
     assert "not reliable" in window.material_panel.status_label.text()
 
 
+def test_a_phase_segmented_twice_is_defined_at_its_last_segmentation(
+        window, monkeypatch):
+    """Where it first appears a phase is thin and mostly shared voxels; the
+    material is measured where it is most developed."""
+    names = _segment_two_classes(window, monkeypatch)
+    shape = window.dataset.get_volume_at_time(0)[0].shape
+    colour = window._OVERLAY_COLORS[2]
+    thin = np.zeros(shape, dtype=bool)
+    thin[:, :2, 14:] = True
+    thick = np.zeros(shape, dtype=bool)
+    thick[:, :6, 13:] = True
+    window.segmentation_masks[1] = [(thin, colour, "Product")]
+    window.segmentation_masks[3] = [(thick, colour, "Product")]
+
+    definitions = window._material_definitions(0)
+    assert list(definitions) == names + ["Product"]
+    assert all(definitions[name][0] == 0 for name in names)
+    timepoint, mask = definitions["Product"]
+    assert timepoint == 3 and mask.sum() == thick.sum()
+
+    rows = {row["name"]: row for row in window._refresh_material_panel()}
+    assert rows["Product"]["source"].endswith("(T1, T3)")
+    assert "(T" not in rows["Matrix"]["source"]
+
+
+def test_a_run_keeps_the_voxels_the_user_segmented(window, monkeypatch):
+    """Only the user's own segmentations, also after a run replaced them
+    with its result, and never the result of a run."""
+    pytest.importorskip("skimage")
+    _segment_two_classes(window, monkeypatch)
+    block = np.zeros(window.dataset.get_volume_at_time(3)[0].shape, dtype=bool)
+    block[:, :4, :3] = True            # matrix, segmented as deposit on purpose
+    window.segmentation_masks[3] = [
+        (block, window._OVERLAY_COLORS[1], "Deposit")]
+    _configure_panel(window, controls=())
+    panel = window.material_panel
+    panel.neighbourhood_check.setChecked(True)
+    panel.time_check.setChecked(True)
+
+    def deposit_at(timepoint):
+        return {name: mask for mask, _c, name
+                in window.segmentation_masks[timepoint]}["Deposit"]
+
+    # Not asked to keep them: the run decides, and the block is matrix
+    window._on_model_segmentation()
+    assert window.model_result is not None
+    assert not deposit_at(3)[block].any()
+    assert window.model_result.series_model["held"] == []
+    # The result replaced the user's layers, which are remembered
+    assert all(not layers for layers in window._user_layers().values())
+    assert window.segmentation_memory.summary() == {
+        "Matrix": [0], "Deposit": [0, 3]}
+
+    panel.hold_check.setChecked(True)
+    window._refresh_material_panel()
+    assert "Deposit (T0, T3)" in panel.kept_label.text()
+    window._on_model_segmentation()
+    assert deposit_at(3)[block].all()          # kept, right or wrong
+    assert not deposit_at(2)[block].any()      # ... at that timepoint only
+    kept = window.model_result.series_model["held"]
+    assert ("Deposit", 3) in [(e["name"], e["timepoint"]) for e in kept]
+    assert any("kept as you segmented" in finding.message
+               for finding in window.health_report.findings)
+
+    # Forgotten, only what is on screen counts: results, which are not kept
+    panel.forget_btn.click()
+    assert window.segmentation_memory.summary() == {}
+    window._on_model_segmentation()
+    assert window.model_result.series_model["held"] == []
+    assert not deposit_at(3)[block].any()
+
+
 def test_model_segmentation_follows_a_shrinking_material(window, monkeypatch):
     """A real change in the sample has to come through as a real change."""
     _segment_two_classes(window, monkeypatch)

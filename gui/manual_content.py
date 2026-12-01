@@ -759,9 +759,10 @@ compared against the same timepoint segmented with β = 0:</p>
 <li>every control material's volume changes by no more than a small
     tolerance, and the unmatched fraction stays below its limit.</li>
 </ul>
-<p>These are checked at the reference timepoint, at every timepoint where a
-material that appears later was defined (where it is thinnest), and in the
-middle and at the end of the series.</p>
+<p>These are checked at the reference timepoint, at the first timepoint
+where a material that appears later was segmented (where it is thinnest),
+at the timepoint it was defined at, and in the middle and at the end of the
+series.</p>
 
 <h2>Upper rule: enough, not more</h2>
 <p>The label change from one grid value to the next,</p>
@@ -804,9 +805,12 @@ a registration tool before loading.</p>
 
 <h2>A material that appears later</h2>
 <p>Draw it where it exists. A material whose region selects nothing at the
-first timepoint is defined at the first timepoint where it does, and the
-panel shows that timepoint next to it. The health check then expects it to
-be absent before. A material that cannot be defined at all is reported as a
+first timepoint is defined at the last timepoint where you segmented it,
+and the panel shows its timepoints next to it. You can segment it at
+several: where it first appears a phase is a voxel or two thick and most of
+its voxels are shared with a neighbour, so the material is measured where it
+is most developed. The health check then expects it to be absent at the
+first timepoint. A material that cannot be defined at all is reported as a
 failure, never left out silently.</p>
 
 <h2>A material you cannot draw at all</h2>
@@ -844,6 +848,18 @@ sample every time. The run measures how far each timepoint sits from the
 first and the health check says so when it is more than a quarter of a
 voxel. Register the series before loading it, or leave this option off.
 <i>Preview this timepoint</i> never uses it.</div>
+<p><i>Keep the voxels I segmented</i> (needs both options above) fixes every
+voxel you segmented to the material you gave it, at the timepoint you
+segmented it. The run decides the rest of the series around those voxels. A
+kept voxel of a material that stays unchanged is fixed at every timepoint,
+and a phase you segmented at several timepoints is followed between them.
+Only your own segmentations are kept. That includes the ones an earlier run
+has since replaced with its result: the panel lists them, and <i>Forget
+these</i> drops them. The result of a run is never kept.</p>
+<div class="warn"><b>A kept voxel that is wrong stays wrong.</b> Use this
+for regions you segmented with care, such as Region Grow or a drawn region,
+and not for a segmentation of the whole volume. The health check reports how
+much was kept, and warns when it is half of the usable voxels or more.</div>
 """
 
 _MATH_ALIGNMENT = """

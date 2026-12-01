@@ -73,6 +73,49 @@ def test_the_series_options_need_locked_definitions(panel):
     assert panel.settings()["follow_through_series"] is True
 
 
+def test_keeping_segmentations_needs_both_series_options(panel):
+    """Measured with both on, so it is offered with both on."""
+    assert panel.settings()["hold_segmentations"] is False
+    assert not panel.hold_check.isEnabled()
+    panel.neighbourhood_check.setChecked(True)
+    assert not panel.hold_check.isEnabled()
+    panel.time_check.setChecked(True)
+    assert panel.hold_check.isEnabled()
+    panel.hold_check.setChecked(True)
+    assert panel.settings()["hold_segmentations"] is True
+
+    panel.lock_check.setChecked(False)
+    assert panel.settings()["hold_segmentations"] is False
+    panel.lock_check.setChecked(True)
+    assert panel.settings()["hold_segmentations"] is True
+
+    panel.time_check.setChecked(False)
+    assert not panel.hold_check.isChecked()
+    assert panel.settings()["hold_segmentations"] is False
+
+
+def test_the_panel_says_what_a_run_would_keep(panel):
+    panel.neighbourhood_check.setChecked(True)
+    panel.time_check.setChecked(True)
+    assert panel.kept_label.isHidden()
+    panel.hold_check.setChecked(True)
+    assert not panel.kept_label.isHidden()
+    assert "Nothing you segmented" in panel.kept_label.text()
+    assert panel.forget_btn.isHidden()
+
+    panel.set_kept_segmentations({"Lithium": [0], "Product": [1, 3, 5]})
+    assert panel.kept_label.text() == (
+        "Will keep: Lithium (T0); Product (T1, T3, T5)")
+    assert not panel.forget_btn.isHidden()
+    asked = []
+    panel.forget_kept_requested.connect(lambda: asked.append(True))
+    panel.forget_btn.click()
+    assert asked == [True]
+
+    panel.hold_check.setChecked(False)
+    assert panel.kept_label.isHidden() and panel.forget_btn.isHidden()
+
+
 # ── the materials list ───────────────────────────────────────────────────────
 
 def test_materials_appear_with_their_source_and_size(panel):

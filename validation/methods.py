@@ -90,7 +90,7 @@ def run_bits(phantom: Phantom, smoothing="auto", max_components: int = 1,
              predict: Sequence[str] = (), references=("Air", "Aluminium"),
              coefficient_error: float = 0.0,
              return_details: bool = False,
-             series_model=None, controls: Sequence[str] = ()):
+             series_model=None, controls: Sequence[str] = (), held=None):
     """Locked mode, set up exactly as the application sets it up.
 
     Classes in *predict* get no region: they are placed from their
@@ -101,7 +101,8 @@ def run_bits(phantom: Phantom, smoothing="auto", max_components: int = 1,
     *series_model* (``True`` or a
     :class:`~model.series_model.SeriesModelSettings`) runs the series
     model; *controls* are then the materials marked "Stays unchanged",
-    which its time step holds fixed.
+    which its time step holds fixed, and *held* lists segmentations whose
+    voxels are kept, ``(name, timepoint, mask)`` each.
     """
     import warnings
     from model import ClassLibrary, LockedSegmenter
@@ -113,7 +114,7 @@ def run_bits(phantom: Phantom, smoothing="auto", max_components: int = 1,
     if series_model:
         return _run_bits_series(phantom, defs, smoothing, max_components,
                                 bins, n_sweeps, series_model, controls,
-                                return_details)
+                                return_details, held)
     sources = {}
     for name, (t, mask) in defs.items():
         n_t, x_t = phantom.neutron[t], phantom.xray[t]
@@ -172,7 +173,8 @@ def run_bits(phantom: Phantom, smoothing="auto", max_components: int = 1,
 
 
 def _run_bits_series(phantom, defs, smoothing, max_components, bins,
-                     n_sweeps, series_model, controls, return_details):
+                     n_sweeps, series_model, controls, return_details,
+                     held=None):
     """Locked mode with the series model, through the application's own
     entry point (:func:`model.series_model.run_series_model`)."""
     from model.series_model import SeriesModelSettings, run_series_model
@@ -185,6 +187,7 @@ def _run_bits_series(phantom, defs, smoothing, max_components, bins,
         settings=settings, controls=controls,
         prior=ROIDerivedMRF(beta=1.0, n_sweeps=n_sweeps),
         smoothing=smoothing, max_components=max_components, bins=bins,
+        held=held,
     )
     labels = np.stack([
         _to_class_order(entry.labels, library.names, phantom.classes)

@@ -20,6 +20,8 @@ from model.series_model import (
     SeriesModelSettings,
     SeriesSegmenter,
     fill_unlabelled,
+    hold_state,
+    hold_timepoint,
     mixture_scores,
     noise_level,
     presence,
@@ -430,3 +432,189 @@ def test_a_registered_series_passes_the_alignment_check(noisy):
     shifts = series_displacement(PhantomDataset(noisy), reference=0)
     assert [t for t, _s in shifts] == [1, 2, 3, 4, 5]
     assert max(np.hypot(s[1], s[2]) for _t, s in shifts) < 0.25
+
+
+# ── 5: segmentations kept ────────────────────────────────────────────────────
+
+def test_a_kept_voxel_can_only_be_its_material():
+    rng = np.random.default_rng(0)
+    scores = rng.normal(size=(3, 4, 5, 4)).astype(np.float32)
+    before = scores.copy()
+    mask = np.zeros((3, 4, 5), dtype=bool)
+    mask[1, 1:3, 2:4] = True
+    hold_state(scores, 2, mask)
+    assert (scores[mask].argmax(axis=-1) == 2).all()
+    np.testing.assert_array_equal(scores[mask][:, 2], before[mask][:, 2])
+    assert (np.delete(scores[mask], 2, axis=-1) == IMPOSSIBLE).all()
+    np.testing.assert_array_equal(scores[~mask], before[~mask])
+
+
+def test_a_voxel_segmented_as_two_materials_is_kept_as_neither():
+    names = ["Casing", "Anode", "Product"]
+    scores = np.zeros((1, 2, 4, 4), dtype=np.float32)
+    casing = np.zeros((1, 2, 4), dtype=bool)
+    anode = np.zeros((1, 2, 4), dtype=bool)
+    casing[0, 0, :3] = True
+    anode[0, 0, 2:] = True                       # one voxel claimed twice
+    valid = np.ones((1, 2, 4), dtype=bool)
+    valid[0, 0, 0] = False                       # ... and one without data
+    held = [("Casing", 0, casing), ("Anode", 0, anode),
+            ("Anode", 3, anode), ("Other", 0, anode)]
+    records = hold_timepoint(scores, names, held, 0, valid=valid)
+    assert [(r["name"], r["voxels"], r["dropped"]) for r in records] == [
+        ("Casing", 1, 2), ("Anode", 1, 1)]
+    assert scores[0, 0, 1].argmax() == 0 and scores[0, 0, 3].argmax() == 1
+    assert (scores[0, 0, 2] == 0).all() and (scores[0, 0, 0] == 0).all()
+    assert hold_timepoint(scores, names, held, 1) == []
+
+
+def test_a_kept_voxel_of_a_control_fixes_its_whole_series():
+    names = ["Casing", "Anode", "Product"]
+    library = _library()
+    log_transition = transition_matrix(names, ["Casing"], ["Product"], 0.05)
+    # One voxel that looks like Anode at every timepoint
+    scores = np.zeros((5, 1, 1, 1, 4), dtype=np.float32)
+    scores[..., 1] = 3.0
+    free = temporal_marginals(scores.copy(), log_transition)
+    assert (free.argmax(axis=-1) == 1).all()
+    kept = scores.copy()
+    hold_state(kept[2], names.index("Casing"), np.ones((1, 1, 1), dtype=bool))
+    kept = temporal_marginals(kept, log_transition)
+    assert (kept.argmax(axis=-1) == 0).all()      # before and after as well
+    # A material that changes is kept where it was segmented, no further
+    scores[:, ..., 0] = -5.0
+    kept = scores.copy()
+    hold_state(kept[2], names.index("Product"), np.ones((1, 1, 1), dtype=bool))
+    kept = temporal_marginals(kept, log_transition, absent=[(0, 2)])
+    labels = kept.argmax(axis=-1).ravel()
+    assert labels[0] == 1 and (labels[2:] == 2).all()   # formed, then stays
+    assert len(library) == 3
+
+
+@pytest.fixture(scope="module")
+def careful(noisy):
+    """What a careful user segmented: every material at the first timepoint
+    and the product at three later ones."""
+    held = [(name, 0, mask) for name, mask in _present(noisy).items()]
+    held += [("Product", t, noisy.roi_masks(t)["Product"]) for t in (3, 4, 5)]
+    return held
+
+
+@pytest.fixture(scope="module")
+def kept_run(noisy, careful):
+    return methods.run_bits(noisy, return_details=True, series_model=True,
+                            controls=CONTROLS, held=careful)
+
+
+def test_kept_segmentations_are_in_the_result(noisy, noisy_run, careful,
+                                              kept_run):
+    labels, details = kept_run
+    for name, timepoint, mask in careful:
+        assert (labels[timepoint][mask] == noisy.classes.index(name) + 1).all()
+    # Careful segmentations cost nothing, and the guards still pass
+    assert _mean(labels, noisy)["mean"] >= _mean(noisy_run[0], noisy)["mean"] - 1e-3
+    assert details["segmenter"].check_guards(details["outcome"]) == []
+    record = details["outcome"].series_model
+    assert [(e["name"], e["timepoint"]) for e in record["held"]] == [
+        (name, timepoint) for name, timepoint, _mask in careful]
+    assert sum(e["voxels"] for e in record["held"]) == sum(
+        int(mask.sum()) for _n, _t, mask in careful)
+    assert 0.05 < record["held_share"] < 0.2
+
+
+def test_a_wrongly_segmented_voxel_stays_wrong(noisy, noisy_run):
+    """Keeping is exactly that: the run does not correct what it is told."""
+    electrolyte = noisy.classes.index("Electrolyte") + 1
+    aluminium = noisy.classes.index("Aluminium") + 1
+    inside = noisy.roi_masks(0)
+    z = np.indices(noisy.labels.shape[1:])[0]
+    wrong_changing = inside["Lithium"] & (z == 5)
+    wrong_control = inside["Air"] & (z == 6)
+    assert wrong_changing.sum() > 20 and wrong_control.sum() > 20
+    labels = methods.run_bits(
+        noisy, series_model=True, controls=CONTROLS,
+        held=[("Electrolyte", 0, wrong_changing),
+              ("Aluminium", 0, wrong_control)])
+    free = noisy_run[0]
+    assert not (free[0][wrong_changing] == electrolyte).any()
+    assert (labels[0][wrong_changing] == electrolyte).all()
+    # A material that stays unchanged carries the mistake through the series
+    assert all((labels[t][wrong_control] == aluminium).all()
+               for t in range(noisy.num_timepoints))
+
+
+def test_the_health_check_reports_what_was_kept(noisy, kept_run):
+    _labels, details = kept_run
+    report = run_health_check(details["outcome"], control_materials=CONTROLS)
+    kept = [f for f in report.findings if f.check == "segmentations kept"]
+    assert [f.status for f in kept] == [Status.PASS]
+    assert "'Product' at T3, T4, T5" in kept[0].message
+    assert "stays wrong" in kept[0].detail
+
+
+def test_keeping_most_of_the_volume_is_flagged(noisy):
+    """A segmentation of everything leaves the run nothing to decide."""
+    everything = [(name, t, noisy.mask(name, t))
+                  for t in range(noisy.num_timepoints)
+                  for name in noisy.classes if noisy.mask(name, t).any()]
+    labels, details = methods.run_bits(
+        noisy, return_details=True, series_model=True, controls=CONTROLS,
+        held=everything)
+    np.testing.assert_array_equal(labels, noisy.labels)
+    report = run_health_check(details["outcome"], control_materials=CONTROLS)
+    kept = [f for f in report.findings if f.check == "segmentations kept"]
+    assert kept[0].status is Status.WARN and "100%" in kept[0].message
+
+
+def test_a_material_absent_at_the_reference_is_not_kept_there(noisy):
+    stray = noisy.roi_masks(0)["Lithium"]
+    _labels, details = methods.run_bits(
+        noisy, return_details=True, series_model=True, controls=CONTROLS,
+        held=[("Product", 0, stray)])
+    record = details["outcome"].series_model["held"]
+    assert record == [{"name": "Product", "timepoint": 0, "voxels": 0,
+                       "dropped": int(stray.sum())}]
+    report = run_health_check(details["outcome"], control_materials=CONTROLS)
+    assert any(f.check == "segmentations kept" and f.status is Status.WARN
+               and "not kept" in f.message for f in report.findings)
+
+
+def test_a_preview_keeps_the_segmentations_of_its_timepoint(noisy, careful):
+    defs = methods.definitions(noisy)
+    edges = methods.histogram_edges(noisy, 128)
+    _segmenter, outcome, _library_ = run_series_model(
+        PhantomDataset(noisy), defs, 0, *edges, controls=CONTROLS,
+        timepoints=[4], smoothing=0.5, held=careful)
+    assert [(e["name"], e["timepoint"]) for e in outcome.series_model["held"]] == [
+        ("Product", 4)]
+    product = outcome.timepoints[0].mask_for("Product")
+    assert product[noisy.roi_masks(4)["Product"]].all()
+
+
+def test_without_segmentations_to_keep_nothing_changes(noisy, noisy_run):
+    labels, details = methods.run_bits(noisy, return_details=True,
+                                       series_model=True, controls=CONTROLS,
+                                       held=[])
+    np.testing.assert_array_equal(labels, noisy_run[0])
+    assert details["outcome"].series_model["held"] == []
+    report = run_health_check(details["outcome"], control_materials=CONTROLS)
+    assert not [f for f in report.findings if f.check == "segmentations kept"]
+
+
+def test_a_phase_is_expected_from_its_first_segmentation(noisy_run):
+    """It is defined at its last segmentation, where it is thickest, and
+    the health check still counts from where it was first segmented."""
+    import dataclasses
+
+    outcome = noisy_run[1]["outcome"]
+    said = lambda report: [f.message for f in report.findings          # noqa: E731
+                           if f.check == "phases that appear"]
+    assert "'Product' is defined at timepoint 3" in said(
+        run_health_check(outcome, control_materials=CONTROLS))[0]
+    earlier = run_health_check(outcome, control_materials=CONTROLS,
+                               appears_at={"Product": 2, "Air": 0})
+    assert "'Product' is first segmented at timepoint 2" in said(earlier)[0]
+    assert "of the 2 earlier" in said(earlier)[0]
+    # The run carries it, so the application need not pass it separately
+    carried = dataclasses.replace(outcome, appears_at={"Product": 2})
+    assert said(run_health_check(carried, control_materials=CONTROLS)) == said(earlier)
