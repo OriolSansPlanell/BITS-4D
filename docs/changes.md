@@ -23,7 +23,10 @@ Two changes from the test with the product segmented at three timepoints
   first (`latest_definitions`, used by `_material_definitions` for the
   standard run as well). Nothing changes for a material segmented at one
   timepoint, or at the reference. The smoothing search still checks its
-  guards at the first timepoint the phase was segmented at.
+  guards at the first timepoint the phase was segmented at, and the health
+  check still expects the phase from that timepoint on
+  (`SeriesSegmentation.appears_at`), so a phase that is segmented early and
+  then not found is reported as before.
 
 Measured with the series model only; the definition rule was not measured
 separately for the standard run.

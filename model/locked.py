@@ -241,6 +241,10 @@ class SeriesSegmentation:
     smoothing_report: Optional[dict] = None
     pairwise_cost: Optional[np.ndarray] = None
     mode: str = "locked"
+    #: ``{material: timepoint}``: from where the health check expects each
+    #: material to be there, when that is not where it was defined (a phase
+    #: segmented at several timepoints is defined at the last of them)
+    appears_at: Optional[dict] = None
     #: Set by the series model (model.series_model): which additions ran,
     #: the reference timepoint and the classes taken to be absent there
     series_model: Optional[dict] = None

@@ -100,6 +100,7 @@ def run_health_check(
     mixing_report: Optional[Dict[str, dict]] = None,
     series_alignment: Optional[Sequence[tuple]] = None,
     alignment_limit: Optional[float] = None,
+    appears_at: Optional[Dict[str, int]] = None,
 ) -> HealthReport:
     """Check a finished series before its numbers are used.
 
@@ -109,7 +110,9 @@ def run_health_check(
     *series_alignment* is ``[(timepoint, (dz, dy, dx))]`` from
     :func:`model.registration.series_displacement`; it is only judged when
     the run followed each voxel through the series, which is what depends
-    on it.
+    on it. *appears_at* (default: ``outcome.appears_at``) gives the
+    timepoint from which a material is expected to be there, for a material
+    that was segmented before the timepoint it is defined at.
     """
     report = HealthReport()
     entries = list(getattr(outcome, "timepoints", []))
@@ -144,6 +147,15 @@ def run_health_check(
     for material in getattr(library, "classes", []) or []:
         if getattr(material, "defined_at", None) is not None:
             born_at[material.name] = int(material.defined_at)
+    # A phase segmented at several timepoints is defined at the last of
+    # them and expected from the first
+    if appears_at is None:
+        appears_at = getattr(outcome, "appears_at", None)
+    segmented_before = set()
+    for name, timepoint in (appears_at or {}).items():
+        if name in born_at and int(timepoint) != born_at[name]:
+            born_at[name] = int(timepoint)
+            segmented_before.add(name)
     first = min(entry.timepoint for entry in entries)
     # A class predicted from attenuation coefficients has no region: it may
     # appear at any point, and is checked from where it is first found.
@@ -217,9 +229,11 @@ def run_health_check(
                     ))
                 continue
             absent = sum(1 for e in before if e.voxel_counts.get(name, 0) == 0)
+            how = ("first segmented" if name in segmented_before
+                   else "defined")
             report.findings.append(Finding(
                 "phases that appear", Status.PASS,
-                f"'{name}' is defined at timepoint {start}, where it exists; "
+                f"'{name}' is {how} at timepoint {start}, where it exists; "
                 f"it is absent at {absent} of the {len(before)} earlier "
                 f"timepoint(s).",
             ))

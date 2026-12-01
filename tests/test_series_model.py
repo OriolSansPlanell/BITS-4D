@@ -599,3 +599,22 @@ def test_without_segmentations_to_keep_nothing_changes(noisy, noisy_run):
     assert details["outcome"].series_model["held"] == []
     report = run_health_check(details["outcome"], control_materials=CONTROLS)
     assert not [f for f in report.findings if f.check == "segmentations kept"]
+
+
+def test_a_phase_is_expected_from_its_first_segmentation(noisy_run):
+    """It is defined at its last segmentation, where it is thickest, and
+    the health check still counts from where it was first segmented."""
+    import dataclasses
+
+    outcome = noisy_run[1]["outcome"]
+    said = lambda report: [f.message for f in report.findings          # noqa: E731
+                           if f.check == "phases that appear"]
+    assert "'Product' is defined at timepoint 3" in said(
+        run_health_check(outcome, control_materials=CONTROLS))[0]
+    earlier = run_health_check(outcome, control_materials=CONTROLS,
+                               appears_at={"Product": 2, "Air": 0})
+    assert "'Product' is first segmented at timepoint 2" in said(earlier)[0]
+    assert "of the 2 earlier" in said(earlier)[0]
+    # The run carries it, so the application need not pass it separately
+    carried = dataclasses.replace(outcome, appears_at={"Product": 2})
+    assert said(run_health_check(carried, control_materials=CONTROLS)) == said(earlier)

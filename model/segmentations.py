@@ -98,6 +98,24 @@ def first_segmented(segmentations: Segmentations) -> Dict[str, int]:
             for name, entries in segmentations.items() if entries}
 
 
+def appears_at(segmentations: Segmentations, reference: int) -> Dict[str, int]:
+    """The timepoint from which each material is expected to be there.
+
+    The reference when it was segmented there, otherwise the first timepoint
+    it was segmented at. The health check counts a material as missing only
+    from here on; it is not the timepoint the material is defined at, which
+    for a phase that forms later is its last segmentation.
+    """
+    reference = int(reference)
+    result = {}
+    for name, entries in segmentations.items():
+        timepoints = [int(t) for t, _mask in entries]
+        if timepoints:
+            result[name] = (reference if reference in timepoints
+                            else min(timepoints))
+    return result
+
+
 def held_segmentations(segmentations: Segmentations,
                        names: Optional[Iterable[str]] = None
                        ) -> List[Tuple[str, int, np.ndarray]]:

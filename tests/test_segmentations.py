@@ -12,6 +12,7 @@ import numpy as np
 
 from model.segmentations import (
     SegmentationMemory,
+    appears_at,
     describe_timepoints,
     first_segmented,
     group_layers,
@@ -79,6 +80,14 @@ def test_a_phase_that_forms_later_is_defined_at_its_last_segmentation():
     # One segmentation is both the first and the last
     one = {0: _layers()[0], 3: _layers()[3]}
     assert latest_definitions(group_layers(one, first=0), 0)["Product"][0] == 3
+
+
+def test_a_phase_is_expected_from_where_it_was_first_segmented():
+    """Not from where it is defined: that is its last segmentation."""
+    grouped = group_layers(_layers(), first=0)
+    assert appears_at(grouped, 0) == {"Casing": 0, "Anode": 0, "Product": 1}
+    # A material segmented at the reference is expected from the reference
+    assert appears_at(grouped, 5) == {"Casing": 0, "Anode": 5, "Product": 5}
 
 
 def test_the_segmentations_to_keep_are_listed_one_by_one():

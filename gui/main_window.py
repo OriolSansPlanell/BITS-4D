@@ -4851,14 +4851,18 @@ class BiTS4DMainWindow(QMainWindow):
 
         # The user's own segmentations are remembered before a result
         # replaces them, whether or not this run keeps their voxels
-        from model.segmentations import first_segmented, held_segmentations
+        from model.segmentations import (
+            appears_at, first_segmented, held_segmentations,
+        )
         memory = self._segmentation_memory()
         memory.collect(self._user_layers())
+        segmentations = self._material_segmentations(reference)
         # A phase that forms later is thin where it was first segmented, so
         # the smoothing search checks its guards there as well
-        first_timepoints = sorted(set(
-            first_segmented(self._material_segmentations(reference)).values()
-        ))
+        first_timepoints = sorted(set(first_segmented(segmentations).values()))
+        # ... and the health check expects it from there on, not from the
+        # later timepoint it is defined at
+        expected_from = appears_at(segmentations, reference)
 
         if not settings["lock_definitions"]:
             self._run_adaptive_tracking(settings, reference, masks)
@@ -5024,6 +5028,7 @@ class BiTS4DMainWindow(QMainWindow):
             return
 
         segmenter, outcome, library = result
+        outcome.appears_at = expected_from
         self.material_panel.set_smoothing_result(
             outcome.smoothing, settings["smoothing_mode"] == "auto"
         )
