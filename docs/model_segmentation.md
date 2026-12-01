@@ -189,6 +189,30 @@ Materials tab switch it on; both are off by default.
   the largest displacement at which the step lost nothing on the 100
   simulated cells.
 
+*Keep the voxels I segmented* (needs both options above)
+
+- In every voxel of a segmentation the user made, only that material is
+  possible at that timepoint (`hold_timepoint`); the other scores are set to
+  "impossible" before the pass through time. A kept voxel of a control is
+  therefore fixed at every timepoint, and a phase segmented at several
+  timepoints is followed between them. A voxel segmented as two materials at
+  one timepoint is kept as neither.
+- **Only the user's own segmentations are kept.** A run writes its result
+  back as layers at every timepoint; keeping those would freeze the previous
+  result. `model.segmentations.SegmentationMemory` records which layers a
+  run wrote and remembers the user's segmentations a run replaced.
+- **A kept voxel that is wrong stays wrong.** The health check reports how
+  many voxels were kept and warns from half of the usable voxels.
+
+**Where a material is defined** (both runs, `model.segmentations`). At the
+reference timepoint when it was segmented there. A phase that forms later
+is defined at the *last* timepoint it was segmented at. It was the first
+until now; a layer that has just appeared is mostly shared voxels, and on
+the 100 simulated cells the class measured there cost 0.028 mean Dice at
+128 voxels and 0.010 at 256 against the class measured at the last
+segmentation. The smoothing search still checks its guards where the phase
+was first segmented.
+
 The smoothing search, the guards and the health check are unchanged:
 `SeriesSegmenter` subclasses `LockedSegmenter` and only replaces where a
 timepoint's class scores come from. Scores are per voxel instead of per

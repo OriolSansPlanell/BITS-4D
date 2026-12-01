@@ -163,7 +163,12 @@ thinner than about two voxels can be lost to its neighbours.
 together: a material marked *Stays unchanged* keeps exactly its voxels, and
 a material defined on a later timepoint is absent at the first and stays
 once formed. It is only valid for timepoints registered to each other; the
-health check reports how far each sits from the first
+health check reports how far each sits from the first.
+*Keep the voxels I segmented* (needs both) fixes every voxel you segmented to
+its material at the timepoint you segmented it, and the run decides the rest
+around them. A phase that forms during the series can be segmented at
+several timepoints; it is defined from the last. Use it for regions
+segmented with care: a kept voxel that is wrong stays wrong
 ([model_segmentation.md](model_segmentation.md),
 [validation.md](validation.md#10-the-series-model)).
 

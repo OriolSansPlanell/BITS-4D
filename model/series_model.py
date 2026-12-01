@@ -31,6 +31,16 @@ mode evaluated per voxel instead of per histogram bin.
    boundaries were priced at the cap for "never seen". They are priced at
    the median cost of the boundaries that do exist.
 
+One more, off unless segmentations are passed in:
+
+5. **Segmentations kept.** The voxels of a segmentation the user made can
+   be kept as that material at that timepoint (*held*, in the code). With
+   the time model on, the rest of the series is then read around them: a
+   kept voxel of a material that stays unchanged fixes that voxel at every
+   timepoint, and a phase segmented at several timepoints is followed
+   between them. A kept voxel that is wrong stays wrong, so this is for
+   segmentations that were made with care.
+
 Where this comes from
 ─────────────────────
 The four were developed and measured outside the application on 100
@@ -510,6 +520,69 @@ def fill_unlabelled(labels, known) -> np.ndarray:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def as_held(held) -> List[Tuple[str, int, np.ndarray]]:
+    """*held* as a list of ``(name, timepoint, mask)``.
+
+    Accepts that list, or ``{name: [(timepoint, mask), ...]}``.
+    """
+    if not held:
+        return []
+    if isinstance(held, dict):
+        held = [(name, timepoint, mask)
+                for name, entries in held.items()
+                for timepoint, mask in entries]
+    return [(name, int(timepoint), np.asarray(mask, dtype=bool))
+            for name, timepoint, mask in held]
+
+
+def hold_state(scores, state: int, mask) -> None:
+    """Leave only *state* possible in the voxels of *mask*, in place.
+
+    *scores* is one timepoint, ``[Z, Y, X, K + 1]``. The state keeps its own
+    score; every other one becomes :data:`IMPOSSIBLE`.
+    """
+    mask = np.asarray(mask, dtype=bool)
+    for z in np.flatnonzero(mask.any(axis=(1, 2))):
+        plane, rows = scores[z], mask[z]
+        kept = np.array(plane[rows, state])
+        plane[rows] = IMPOSSIBLE
+        plane[rows, state] = kept
+
+
+def hold_timepoint(scores, names: Sequence[str], held, timepoint: int,
+                   valid=None, skip: Sequence[str] = ()) -> List[dict]:
+    """Keep the segmentations made at *timepoint*, in place.
+
+    A voxel segmented as two materials at one timepoint is kept as neither.
+    Materials in *skip* are not kept here. Returns one record per
+    segmentation: ``{"name", "timepoint", "voxels", "dropped"}``, where
+    *dropped* counts the voxels that could not be kept (claimed twice, or
+    outside the usable data).
+    """
+    here = [(name, mask) for name, at, mask in held
+            if int(at) == int(timepoint) and name in names]
+    if not here:
+        return []
+    claims = np.zeros(here[0][1].shape, dtype=np.uint8)
+    for _name, mask in here:
+        claims += mask
+    usable = claims == 1
+    if valid is not None:
+        usable &= np.asarray(valid, dtype=bool)
+    records = []
+    for name, mask in here:
+        keep = mask & usable
+        if name in skip:
+            keep = np.zeros_like(keep)
+        hold_state(scores, list(names).index(name), keep)
+        records.append({
+            "name": name, "timepoint": int(timepoint),
+            "voxels": int(np.count_nonzero(keep)),
+            "dropped": int(np.count_nonzero(mask) - np.count_nonzero(keep)),
+        })
+    return records
+
+
 def transition_matrix(names: Sequence[str], controls: Sequence[str],
                       absorbing: Sequence[str], leave: float) -> np.ndarray:
     """``log P(state at t+1 | state at t)``; the last state is Unclassified.
@@ -668,6 +741,9 @@ class SeriesSegmenter(LockedSegmenter):
         self.reference = 0
         #: Whether the last :meth:`prepare` read the series through time
         self.time_model_used = False
+        #: What the last :meth:`prepare` kept of the user's segmentations
+        self.held_report: List[dict] = []
+        self.usable_voxels = 0
         self._evidence: Dict[int, np.ndarray] = {}
         self._store = _Store(self.settings.memory_budget_gb)
 
@@ -755,12 +831,17 @@ class SeriesSegmenter(LockedSegmenter):
 
     def prepare(self, dataset, reference: Optional[int] = None,
                 timepoints: Optional[Sequence[int]] = None,
-                progress_callback=None, cancel_check=None) -> None:
+                progress_callback=None, cancel_check=None, held=None) -> None:
         """Compute the class scores of *timepoints* (default: all).
 
         The time model needs the whole series; when only some timepoints
         are asked for (a preview), each is read on its own and
         ``time_model_used`` is False.
+
+        *held* lists the segmentations to keep, ``(name, timepoint, mask)``
+        each (or ``{name: [(timepoint, mask), ...]}``): in those voxels only
+        that material is possible at that timepoint. What was kept is in
+        ``held_report`` afterwards.
         """
         if self.neutron_edges is None:
             raise RuntimeError("Call set_grid() before prepare()")
@@ -776,6 +857,12 @@ class SeriesSegmenter(LockedSegmenter):
         self._store.close()
         self._store = _Store(self.settings.memory_budget_gb)
         names = list(self.library.names)
+        held = as_held(held)
+        self.held_report, self.usable_voxels = [], 0
+        # A class that is absent at the reference cannot be kept there
+        absent_names = (self.new_classes()
+                        if self.time_model_used
+                        and self.settings.absent_at_reference else [])
         floor = unclassified_score(self.neutron_edges, self.xray_edges,
                                    self.unclassified_floor)
         pairs = []
@@ -799,6 +886,10 @@ class SeriesSegmenter(LockedSegmenter):
             score_volume(evidence_n, evidence_x, self.library, floor, target,
                          pairs=pairs, settings=self.settings, valid=valid,
                          cancel_check=cancel_check)
+            self.usable_voxels += int(np.count_nonzero(valid))
+            self.held_report += hold_timepoint(
+                target, names, held, timepoint, valid=valid,
+                skip=absent_names if timepoint == self.reference else ())
             self._evidence[timepoint] = target
 
         if self.time_model_used:
@@ -881,13 +972,17 @@ class SeriesSegmenter(LockedSegmenter):
     # ── the series ───────────────────────────────────────────────────────
     def segment_series(self, dataset, timepoints: Optional[Sequence[int]] = None,
                        beta: Optional[float] = None, progress_callback=None,
-                       cancel_check=None, enforce_guards: bool = True):
-        """Segment every timepoint; :meth:`prepare` is run if it was not."""
+                       cancel_check=None, enforce_guards: bool = True,
+                       held=None):
+        """Segment every timepoint; :meth:`prepare` is run if it was not.
+
+        *held* is passed to :meth:`prepare` in that case.
+        """
         indices = (list(range(dataset.num_timepoints)) if timepoints is None
                    else list(timepoints))
         if any(int(t) not in self._evidence for t in indices):
             self.prepare(dataset, timepoints=timepoints,
-                         cancel_check=cancel_check)
+                         cancel_check=cancel_check, held=held)
         outcome = super().segment_series(
             dataset, timepoints=timepoints, beta=beta,
             progress_callback=progress_callback, cancel_check=cancel_check,
@@ -902,6 +997,11 @@ class SeriesSegmenter(LockedSegmenter):
                 (m.name, int(m.defined_at)) for m in self.library
                 if m.name in self.new_classes()
             ],
+            "held": list(self.held_report),
+            "held_share": (
+                sum(entry["voxels"] for entry in self.held_report)
+                / self.usable_voxels if self.usable_voxels else 0.0
+            ),
         }
         return outcome
 
@@ -929,6 +1029,8 @@ def run_series_model(
     check_alignment: bool = True,
     progress_callback=None,
     cancel_check=None,
+    held=None,
+    check_timepoints: Sequence[int] = (),
 ):
     """Locked mode with the series model, from definitions to result.
 
@@ -939,7 +1041,11 @@ def run_series_model(
     *amend_library* may replace the class library before it is used (the
     application adds the materials predicted from attenuation coefficients
     there). With *timepoints* a subset is segmented, each timepoint on its
-    own.
+    own. *held* lists the user's segmentations to keep, ``(name, timepoint,
+    mask)`` each (see :meth:`SeriesSegmenter.prepare`); a material may
+    appear at several timepoints, and need not be held where it is defined.
+    *check_timepoints* are further timepoints for the smoothing search to
+    check its guards on (where a phase was first segmented and is thin).
 
     Returns ``(segmenter, outcome, library)``. ``outcome.series_model``
     records what ran, including — when each voxel was followed through the
@@ -1004,10 +1110,11 @@ def run_series_model(
         segmenter.learn_boundaries(labels, valid_mask=valid_reference,
                                    reference=reference)
 
+        held = [entry for entry in as_held(held) if entry[0] in library.names]
         segmenter.prepare(
             dataset, reference=reference, timepoints=timepoints,
             progress_callback=lambda v, m: report(5 + 0.35 * v, m),
-            cancel_check=cancel_check,
+            cancel_check=cancel_check, held=held,
         )
 
         indices = (list(range(dataset.num_timepoints)) if timepoints is None
@@ -1015,10 +1122,18 @@ def run_series_model(
         sweep = None
         if smoothing == "auto":
             report(40, "Choosing the smoothing strength...")
+            # A phase that forms later is thin where it was first segmented
+            first_held = {}
+            for name, timepoint, _mask in held:
+                if name in segmenter.new_classes():
+                    first_held[name] = min(timepoint,
+                                           first_held.get(name, timepoint))
             checked = [
                 t for t in smoothing_check_timepoints(
                     dataset.num_timepoints, reference,
-                    [t for t, _mask in definitions.values()])
+                    sorted(first_held.values())
+                    + [int(t) for t in check_timepoints]
+                    + [t for t, _mask in definitions.values()])
                 if t in indices
             ] or indices[:1]
             first = checked[0]

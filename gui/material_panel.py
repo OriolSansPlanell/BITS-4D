@@ -89,6 +89,7 @@ class MaterialPanel(QWidget):
     copy_clusters_requested = pyqtSignal()
     preview_requested = pyqtSignal()
     run_requested = pyqtSignal()
+    forget_kept_requested = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -234,7 +235,43 @@ class MaterialPanel(QWidget):
             "run measures this and tells you if it is not the case.\n"
             "The preview of a single timepoint does not use it."
         )
+        self.time_check.toggled.connect(self._sync_hold)
         options_layout.addWidget(self.time_check)
+
+        self.hold_check = QCheckBox("Keep the voxels I segmented")
+        self.hold_check.setChecked(False)
+        # Measured only together with the two options above
+        self.hold_check.setEnabled(False)
+        self.hold_check.setToolTip(
+            "Every voxel you segmented stays the material you gave it, at\n"
+            "the timepoint you segmented it, and the run decides the rest\n"
+            "of the series around those voxels. A material that forms\n"
+            "during the series can be segmented at several timepoints and\n"
+            "is then followed between them.\n\n"
+            "Use it for regions you segmented with care (Region Grow, a\n"
+            "drawn region), not for a segmentation of the whole volume: a\n"
+            "voxel given the wrong material stays wrong. Only your own\n"
+            "segmentations are kept, not the result of an earlier run."
+        )
+        self.hold_check.toggled.connect(self._sync_hold)
+        options_layout.addWidget(self.hold_check)
+
+        kept_row = QHBoxLayout()
+        self.kept_label = QLabel("")
+        self.kept_label.setWordWrap(True)
+        self.kept_label.setStyleSheet("font-size: 9pt;")
+        kept_row.addWidget(self.kept_label, 1)
+        self.forget_btn = QPushButton("Forget these")
+        self.forget_btn.setToolTip(
+            "Forgets the segmentations that earlier runs replaced with\n"
+            "their result. The segmentations on screen that you made\n"
+            "yourself are still kept on the next run."
+        )
+        self.forget_btn.clicked.connect(self.forget_kept_requested.emit)
+        kept_row.addWidget(self.forget_btn)
+        options_layout.addLayout(kept_row)
+        self._kept_text = ""
+        self._sync_hold()
 
         self.lock_check = QCheckBox("Lock material definitions")
         self.lock_check.setChecked(True)
@@ -296,6 +333,32 @@ class MaterialPanel(QWidget):
         self.time_check.setEnabled(bool(checked) and self.lock_check.isChecked())
         if not checked:
             self.time_check.setChecked(False)
+        self._sync_hold()
+
+    def _sync_hold(self, *_args):
+        """Keeping segmentations goes with following voxels through time."""
+        if not hasattr(self, "_kept_text"):          # still being built
+            return
+        available = self.time_check.isEnabled() and self.time_check.isChecked()
+        self.hold_check.setEnabled(available)
+        if not self.time_check.isChecked() and self.hold_check.isChecked():
+            self.hold_check.setChecked(False)
+        shown = available and self.hold_check.isChecked()
+        self.kept_label.setVisible(shown)
+        self.forget_btn.setVisible(shown and bool(self._kept_text))
+        self.kept_label.setText(
+            self._kept_text or "Nothing you segmented is on screen yet."
+        )
+
+    def set_kept_segmentations(self, kept) -> None:
+        """Show what a run would keep: ``{material: [timepoints]}``."""
+        self._kept_text = (
+            "Will keep: " + "; ".join(
+                f"{name} ({', '.join(f'T{int(t)}' for t in timepoints)})"
+                for name, timepoints in kept.items()
+            ) if kept else ""
+        )
+        self._sync_hold()
 
     def _on_lock_toggled(self, checked):
         # Both read the series against fixed definitions
@@ -303,6 +366,7 @@ class MaterialPanel(QWidget):
         self.time_check.setEnabled(
             bool(checked) and self.neighbourhood_check.isChecked()
         )
+        self._sync_hold()
         self.lock_warning.setText(
             "" if checked else
             "Definitions will be allowed to move. Check the control materials "
@@ -417,6 +481,9 @@ class MaterialPanel(QWidget):
             ),
             "follow_through_series": (
                 self.time_check.isEnabled() and self.time_check.isChecked()
+            ),
+            "hold_segmentations": (
+                self.hold_check.isEnabled() and self.hold_check.isChecked()
             ),
         }
 

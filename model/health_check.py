@@ -17,6 +17,10 @@ from typing import Dict, List, Optional, Sequence
 
 import numpy as np
 
+#: A run that kept at least this share of the usable voxels as the user
+#: segmented them decided little itself, and says so.
+HELD_SHARE_LIMIT = 0.5
+
 
 class Status(Enum):
     PASS = "pass"
@@ -394,6 +398,49 @@ def run_health_check(
                     f"timepoint {reference} (largest distance "
                     f"{worst:.2f}).",
                 ))
+
+    # ── segmentations the run was told to keep ───────────────────────────
+    held = series.get("held") or []
+    if held:
+        kept = sum(int(entry["voxels"]) for entry in held)
+        dropped = sum(int(entry.get("dropped", 0)) for entry in held)
+        share = float(series.get("held_share", 0.0))
+        where: Dict[str, list] = {}
+        for entry in held:
+            if entry["voxels"]:
+                where.setdefault(entry["name"], []).append(entry["timepoint"])
+        described = "; ".join(
+            f"'{name}' at " + ", ".join(f"T{t}" for t in sorted(timepoints))
+            for name, timepoints in where.items()
+        )
+        if share >= HELD_SHARE_LIMIT:
+            report.findings.append(Finding(
+                "segmentations kept", Status.WARN,
+                f"{100 * share:.0f}% of the usable voxels were kept as you "
+                f"segmented them ({described}).",
+                "The run decided only the rest. Keeping is meant for "
+                "regions you segmented with care, not for a segmentation of "
+                "the whole volume. Untick 'Keep the voxels I segmented' to "
+                "let the run decide every voxel.",
+            ))
+        else:
+            report.findings.append(Finding(
+                "segmentations kept", Status.PASS,
+                f"{kept:,} voxels were kept as you segmented them, "
+                f"{100 * share:.1f}% of the usable voxels ({described}).",
+                "A voxel segmented as the wrong material stays wrong, at "
+                "that timepoint and, for a material that stays unchanged, "
+                "at every timepoint.",
+            ))
+        if dropped:
+            report.findings.append(Finding(
+                "segmentations kept", Status.WARN,
+                f"{dropped:,} segmented voxels were not kept.",
+                "They were segmented as two materials at the same "
+                "timepoint, lie where one of the two instruments has no "
+                "data, or belong to a material that is taken to be absent "
+                "at that timepoint.",
+            ))
 
     # ── mixed boundaries sit between their materials ─────────────────────
     if mixing_report:

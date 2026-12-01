@@ -344,6 +344,49 @@ Dice:
   only where it exists the two are level from 128 voxels (+0.002, +0.003,
   −0.001 at 128, 256, 512).
 
+**More than one segmentation of a material** (same 100 cells, 128 and 256
+voxels, `diana_bits_model.py --segmentations`). In the runs above the
+scripted user segments the product once, at the last timepoint. Here it is
+also segmented where Region Grow first selects it without leaking (the
+second timepoint in 83% and 96% of the series) and once between. Mean Dice
+of the series model with both options, and paired differences over the
+cells with their 95% interval:
+
+| | 128 | 256 |
+|---|---|---|
+| one segmentation of every material | 0.920 | 0.958 |
+| the same, segmented voxels kept | 0.924 | 0.962 |
+| product segmented at three timepoints, kept | 0.928 | 0.962 |
+| keeping, one segmentation | +0.004 [+0.003, +0.007] | +0.004 [+0.002, +0.007] |
+| three segmentations instead of one, both kept | +0.003 [+0.002, +0.005] | +0.001 [+0.000, +0.001] |
+| the same, Dice of the product where it exists | +0.021 [+0.013, +0.030] | +0.003 [+0.002, +0.006] |
+| product defined at its first segmentation instead of its last | −0.028 [−0.034, −0.023] | −0.010 [−0.014, −0.008] |
+
+- Keeping raises the score on 93% and 97% of the cells, on every material
+  (most on the cathode), and lowers the unassigned voxels from 0.41% to
+  0.31% and from 0.75% to 0.63%.
+- The further segmentations help the product where it is thin: +0.075 at
+  the second timepoint at 128 voxels, +0.003 at the last.
+- A random forest trained on the same three segmentations does not improve
+  (−0.001 at both sizes) and labels product at the first timepoint in 53%
+  and 36% of the series, against 33% and 32% with one. With three kept
+  segmentations the series model is 0.020 [0.013, 0.027] and 0.016 [0.012,
+  0.021] ahead of that forest, and against the forest followed through the
+  series it is 0.006 behind at 128 voxels, with an interval that ends at
+  zero, and level at 256.
+- **Not built: taking the product to be absent before its first
+  segmentation.** It cost 0.003 and 0.001. In these cells the product is
+  present from the second timepoint, so the rule can only remove voxels
+  that are there; a series in which a phase forms late was not simulated.
+- **The kept voxels were right.** The scripted user's regions lie inside
+  the exact labels. A real region has errors, and a kept error is not
+  corrected (`tests/test_series_model.py` pins that behaviour).
+- The application's code gives the same label as the prototype for every
+  voxel of 54 runs on six of these cells (128 voxels, three dose levels;
+  one segmentation, one kept, three kept).
+- On this phantom keeping changes nothing (one seed at × 2.5 noise: 0.958
+  with and without): its eroded regions were already labelled correctly.
+
 ## What this does not show
 
 - **Real data.** The phantom has piecewise-constant materials, Gaussian noise

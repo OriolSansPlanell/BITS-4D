@@ -1,6 +1,34 @@
 # Bug-fix and cleanup notes
 
-## The series model (latest)
+## Kept segmentations and where a material is defined (latest)
+
+Two changes from the test with the product segmented at three timepoints
+([validation.md](validation.md#10-the-series-model)).
+
+* **Keep the voxels I segmented** — a third option on the Materials tab, off
+  by default and offered with both series options on. Every voxel of a
+  segmentation the user made stays that material at that timepoint; the pass
+  through time reads the rest of the series around it. The panel lists what
+  a run would keep. `model/series_model.py`: `hold_timepoint`, and `held=`
+  on `SeriesSegmenter.prepare` and `run_series_model`
+  (`validation.methods.run_bits(held=)` on the phantom). The health check
+  reports how many voxels were kept and warns from half of the usable
+  voxels, and when a segmented voxel could not be kept.
+* **Only the user's own segmentations are kept.** A run replaces the layers
+  of every timepoint with its result. `model/segmentations.py`
+  (`SegmentationMemory`) records which layers a run wrote and remembers the
+  user's segmentations that a run replaced, one bit per voxel, until the
+  material is removed, *Forget these* is pressed or a dataset is loaded.
+* **A phase that forms later is defined at its last segmentation**, not its
+  first (`latest_definitions`, used by `_material_definitions` for the
+  standard run as well). Nothing changes for a material segmented at one
+  timepoint, or at the reference. The smoothing search still checks its
+  guards at the first timepoint the phase was segmented at.
+
+Measured with the series model only; the definition rule was not measured
+separately for the standard run.
+
+## The series model
 
 Locked mode read each voxel from its two values at one timepoint. Two
 options on the Materials tab, both off by default, give it more:
