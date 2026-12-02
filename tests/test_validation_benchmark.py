@@ -56,3 +56,26 @@ def test_benchmark_runs_and_writes_its_tables(tmp_path, capsys):
     summary = (tmp_path / "summary.md").read_text()
     assert "### class_birth" in summary and "| setting |" in summary
     assert "class_birth" in capsys.readouterr().out
+
+
+def test_the_series_model_scenario_gives_its_table(monkeypatch):
+    """Standard run, surroundings, both, and both with regions kept, per
+    noise level, with the mean over the seeds (docs/validation.md)."""
+    import pytest
+    pytest.importorskip("skimage")
+    small = lambda **kwargs: make_phantom(shape=(6, 40, 40), **kwargs)  # noqa: E731
+    monkeypatch.setattr(run, "make_phantom", small)
+    rows = run.series_model(quick=True)
+    methods_run = ["standard", "surroundings",
+                   "surroundings + through the series",
+                   "the same, selected regions kept"]
+    assert sorted({row["method"] for row in rows}) == sorted(methods_run)
+    means = [row for row in rows if "mean of" in row["setting"]]
+    assert len(means) == 2 * len(methods_run)          # two noise levels
+    assert all(0.0 < row["mean"] <= 1.0 for row in means)
+    single = [row for row in rows if "seed=" in row["setting"]]
+    assert len(single) == 2 * 2 * len(methods_run)
+    # Followed through the series, nothing is product before it exists
+    assert all(row["product_at_T0"] == 0.0 for row in single
+               if row["method"].startswith(("surroundings +", "the same")))
+    assert "series_model" in run.SCENARIOS

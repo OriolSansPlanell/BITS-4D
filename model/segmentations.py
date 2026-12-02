@@ -14,14 +14,32 @@ segmentation cost 0.028 mean Dice at 128 voxels across the cell and 0.010
 at 256 against the definition from the last (``docs/validation.md``, "More
 than one segmentation of a material").
 
-**Which voxels are kept.** With the series model, the voxels of a
-segmentation can be kept as that material at that timepoint
-(:func:`held_segmentations`, used by
-:func:`model.series_model.run_series_model`). Only the user's own
-segmentations qualify. The result of a run is written back as layers at
-every timepoint, and keeping those would freeze the previous result, so
-:class:`SegmentationMemory` records which layers a run produced and
-remembers the user's segmentations that a run replaced.
+**Regions selected in the volume.** A class made with Region Grow or the
+box has two shapes. The *region* is the set of voxels the user selected.
+The *layer* is every voxel of the volume whose two values fall inside the
+histogram selection made from that region: the material's whole extent as
+the histogram sees it, and with noise also voxels of other materials whose
+values scatter into the selection. With the series model a material is
+measured on the region where one was selected at the timepoint the material
+is defined at (:func:`region_definitions`, :class:`SelectedRegions`); on
+six of the simulated cells the layer instead cost 0.020 mean Dice. The
+standard run uses the layers, as before.
+
+**Which voxels are kept.** With the series model, voxels can be kept as a
+material at a timepoint (:func:`held_segmentations`, used by
+:func:`model.series_model.run_series_model`). The application keeps the
+regions selected in the volume without the voxels at their edge
+(:func:`region_interiors`), and never a layer. Keeping pays only where the
+kept voxels are right: taken from the exact labels they gained 0.004 on the
+100 cells; on six cells through the application the regions as selected
+(6.7% of their voxels in another material) cost 0.010 to 0.019, the layers
+0.033, and the regions without their edge voxels 0.001, within the interval
+of zero.
+
+**Which layers are the user's.** The result of a run is written back as
+layers at every timepoint. :class:`SegmentationMemory` records which layers
+a run produced and remembers the user's layers that a run replaced, so that
+the panel can still say where each material was segmented.
 
 Nothing here depends on the GUI.
 """
@@ -127,6 +145,188 @@ def held_segmentations(segmentations: Segmentations,
         if wanted is None or name in wanted
         for timepoint, mask in entries
     ]
+
+
+#: A selected region smaller than this many voxels does not define a class:
+#: a covariance fitted to fewer voxels is not the material's.
+MINIMUM_REGION = 100
+
+
+def selection_volume(shape, selection, axis: str = "z",
+                     slice_index: int = 0) -> np.ndarray:
+    """A selection made in the slice viewer as a 3-D mask of *shape*.
+
+    *selection* is a 3-D mask (Region Grow through the volume), a 2-D mask
+    (Region Grow in the slice shown), or a rectangle ``(x1, y1, x2, y2)`` in
+    the slice shown; *axis* (``"z"``, ``"y"`` or ``"x"``) and *slice_index*
+    say which slice that is. The rectangle follows
+    ``utils.value_extractor.ValueExtractor.extract_from_rectangle``.
+    """
+    shape = tuple(int(n) for n in shape)
+    volume = np.zeros(shape, dtype=bool)
+    position = {"z": 0, "y": 1, "x": 2}[axis]
+    where = [slice(None)] * 3
+    where[position] = int(slice_index)
+    plane = volume[tuple(where)]
+    given = np.asarray(selection)
+    if given.ndim == 3:
+        if given.shape != shape:
+            raise ValueError(f"selection {given.shape} is not the volume {shape}")
+        return given.astype(bool)
+    if given.ndim == 2:
+        if given.shape != plane.shape:
+            raise ValueError(f"selection {given.shape} is not the slice {plane.shape}")
+        plane[...] = given.astype(bool)
+        return volume
+    x1, y1, x2, y2 = (float(v) for v in given)
+    x1, x2 = min(x1, x2), max(x1, x2)
+    y1, y2 = min(y1, y2), max(y1, y2)
+    height, width = plane.shape
+    x1, x2 = (max(0, min(int(v), width - 1)) for v in (x1, x2))
+    y1, y2 = (max(0, min(int(v), height - 1)) for v in (y1, y2))
+    if x2 > x1 and y2 > y1:
+        plane[y1:y2, x1:x2] = True
+    return volume
+
+
+def same_selection(first, second) -> bool:
+    """Whether two histogram selections have the same shape.
+
+    Each is a ``{roi_type, points | rectangle}`` dictionary as
+    ``utils.roi_manager`` keeps them. This is how a class is recognised as
+    the one saved from a selection made in the volume.
+    """
+    if not first or not second or first.get("roi_type") != second.get("roi_type"):
+        return False
+    key = "points" if first["roi_type"] == "polygon" else "rectangle"
+    a = np.asarray(first.get(key, ()), dtype=float)
+    b = np.asarray(second.get(key, ()), dtype=float)
+    return a.size > 0 and a.shape == b.shape and bool(np.allclose(a, b))
+
+
+def region_definitions(definitions, regions: Segmentations,
+                       minimum: int = MINIMUM_REGION) -> dict:
+    """The definitions, with a selected region in place of the layer.
+
+    *definitions* is ``{name: (timepoint, mask)}`` from the layers
+    (:func:`latest_definitions`) and *regions* ``{name: [(timepoint, mask),
+    ...]}`` (:meth:`SelectedRegions.segmentations`). Where the user selected
+    a region of at least *minimum* voxels for a material at the timepoint
+    the material is defined at, the region replaces the layer.
+
+    The timepoint of a definition is never changed: the series model takes
+    a material defined away from the reference timepoint to be a phase that
+    is absent there, and a region selected at another timepoint must not
+    turn a material into one.
+    """
+    result = {}
+    for name, (timepoint, mask) in definitions.items():
+        for where, region in regions.get(name, ()):
+            if (int(where) == int(timepoint)
+                    and int(np.count_nonzero(region)) >= minimum):
+                mask = np.asarray(region, dtype=bool)
+        result[name] = (timepoint, mask)
+    return result
+
+
+def defined_on_regions(definitions, regions: Segmentations,
+                       minimum: int = MINIMUM_REGION) -> List[str]:
+    """The materials :func:`region_definitions` defines on a region."""
+    return [
+        name for name, (timepoint, _mask) in definitions.items()
+        if any(int(where) == int(timepoint)
+               and int(np.count_nonzero(region)) >= minimum
+               for where, region in regions.get(name, ()))
+    ]
+
+
+def region_interiors(regions: Segmentations, margin: int = 1,
+                     names: Optional[Iterable[str]] = None) -> Segmentations:
+    """Every region without the voxels within *margin* of its edge.
+
+    The edge of a selected region is where it is least certain: Region Grow
+    stops in the voxels shared with the neighbouring material, or a little
+    beyond them. The edge of the volume is not an edge of the region. A
+    region with no interior (a layer one or two voxels thick) is left out.
+    """
+    from scipy import ndimage
+
+    wanted = None if names is None else set(names)
+    result: Segmentations = {}
+    for name, entries in regions.items():
+        if wanted is not None and name not in wanted:
+            continue
+        for timepoint, mask in entries:
+            inner = np.asarray(mask, dtype=bool)
+            if margin > 0:
+                inner = ndimage.binary_erosion(
+                    inner, iterations=int(margin), border_value=1)
+            if inner.any():
+                result.setdefault(name, []).append((timepoint, inner))
+    return result
+
+
+class SelectedRegions:
+    """The regions the user selected in the volume, per class and timepoint.
+
+    Classes are known by a key that survives renaming (the class number of
+    the selection panel); :meth:`segmentations` takes the names the keys
+    have now. A region selected again for the same class at the same
+    timepoint replaces the earlier one. One bit per voxel is stored.
+    """
+
+    def __init__(self) -> None:
+        self._regions: Dict[Tuple[object, int], Tuple[tuple, np.ndarray]] = {}
+
+    def add(self, key, timepoint: int, mask: np.ndarray) -> bool:
+        """Remember *mask* for class *key* at *timepoint*; False if empty."""
+        mask = np.asarray(mask, dtype=bool)
+        if not mask.any():
+            return False
+        self._regions[(key, int(timepoint))] = (mask.shape, np.packbits(mask))
+        return True
+
+    def segmentations(self, names) -> Segmentations:
+        """``{name: [(timepoint, mask), ...]}`` for ``names = {key: name}``.
+
+        Regions of classes that are not in *names* are left out.
+        """
+        grouped: Segmentations = {}
+        for (key, timepoint) in sorted(self._regions, key=lambda k: (k[1], str(k[0]))):
+            if key not in names:
+                continue
+            shape, packed = self._regions[(key, timepoint)]
+            mask = np.unpackbits(packed, count=int(np.prod(shape)))
+            grouped.setdefault(names[key], []).append(
+                (timepoint, mask.reshape(shape).astype(bool)))
+        return grouped
+
+    def summary(self, names) -> Dict[str, List[int]]:
+        """``{name: [timepoints]}`` for ``names = {key: name}``."""
+        grouped: Dict[str, List[int]] = {}
+        for (key, timepoint) in sorted(self._regions, key=lambda k: (k[1], str(k[0]))):
+            if key in names:
+                grouped.setdefault(names[key], []).append(timepoint)
+        return grouped
+
+    def forget(self, key=None, timepoint: Optional[int] = None) -> None:
+        """Drop the regions of *key* and/or *timepoint* (or all of them)."""
+        self._regions = {
+            k: value for k, value in self._regions.items()
+            if not ((key is None or k[0] == key)
+                    and (timepoint is None or k[1] == int(timepoint)))
+        }
+
+    def keep_only(self, keys) -> None:
+        """Drop the regions of classes that no longer exist."""
+        keys = set(keys)
+        self._regions = {k: v for k, v in self._regions.items() if k[0] in keys}
+
+    def clear(self) -> None:
+        self._regions.clear()
+
+    def __len__(self) -> int:
+        return len(self._regions)
 
 
 class SegmentationMemory:

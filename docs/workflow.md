@@ -164,11 +164,17 @@ together: a material marked *Stays unchanged* keeps exactly its voxels, and
 a material defined on a later timepoint is absent at the first and stays
 once formed. It is only valid for timepoints registered to each other; the
 health check reports how far each sits from the first.
-*Keep the voxels I segmented* (needs both) fixes every voxel you segmented to
-its material at the timepoint you segmented it, and the run decides the rest
-around them. A phase that forms during the series can be segmented at
-several timepoints; it is defined from the last. Use it for regions
-segmented with care: a kept voxel that is wrong stays wrong
+With either option, a material you selected in the volume (Region Grow, the
+box) is measured on the region you selected instead of on its layer; the
+Materials table shows *region* as its source.
+*Keep the regions I selected* (needs both) fixes the voxels of those regions,
+except the ones at their edge, to their material at the timepoint you
+selected them, and the run decides the rest around them. A phase that forms
+during the series can be selected at several timepoints (*Edit* the class,
+select the region at the other timepoint, save); it is defined from the
+last. Leave it off unless you have checked the regions: a kept voxel that is
+wrong stays wrong, and on simulated series the option gained only where every
+kept voxel was right
 ([model_segmentation.md](model_segmentation.md),
 [validation.md](validation.md#10-the-series-model)).
 

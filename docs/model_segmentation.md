@@ -189,20 +189,47 @@ Materials tab switch it on; both are off by default.
   the largest displacement at which the step lost nothing on the 100
   simulated cells.
 
-*Keep the voxels I segmented* (needs both options above)
+**Regions selected in the volume** (both options, or the first alone)
 
-- In every voxel of a segmentation the user made, only that material is
-  possible at that timepoint (`hold_timepoint`); the other scores are set to
-  "impossible" before the pass through time. A kept voxel of a control is
-  therefore fixed at every timepoint, and a phase segmented at several
-  timepoints is followed between them. A voxel segmented as two materials at
-  one timepoint is kept as neither.
-- **Only the user's own segmentations are kept.** A run writes its result
-  back as layers at every timepoint; keeping those would freeze the previous
-  result. `model.segmentations.SegmentationMemory` records which layers a
-  run wrote and remembers the user's segmentations a run replaced.
-- **A kept voxel that is wrong stays wrong.** The health check reports how
-  many voxels were kept and warns from half of the usable voxels.
+- A class made with Region Grow or the box has two shapes. The *region* is
+  what was selected. The *layer* of Segment Current is every voxel of the
+  volume inside the histogram selection made from that region; with noise
+  it takes in voxels of other materials whose values scatter into it.
+- The standard run measures every material on its layer. The series model
+  measures a material on its region when one of at least 100 voxels was
+  selected at the timepoint the material is defined at
+  (`model.segmentations.region_definitions`); the Materials table then
+  shows *region* as its source. On six simulated cells (128 voxels, three
+  dose levels) the class measured on the layer cost 0.020 mean Dice
+  ([validation.md](validation.md#10-the-series-model)).
+- The region is remembered when the class is saved from the histogram
+  selection the tool made (`SelectedRegions`, one bit per voxel, by class
+  number, so that renaming keeps it). A selection reshaped by hand before
+  it is saved is a histogram selection, and its class is measured on its
+  layer. To select a material again at another timepoint, *Edit* the
+  class, select the region there and save.
+- The timepoint a material is defined at is never changed by a region: a
+  material defined away from the reference is taken to be absent there.
+
+*Keep the regions I selected* (needs both options above)
+
+- In every voxel of a region selected in the volume, except the voxels at
+  its edge (`region_interiors`), only that material is possible at that
+  timepoint (`hold_timepoint`); the other scores are set to "impossible"
+  before the pass through time. A kept voxel of a control is therefore
+  fixed at every timepoint, and a phase selected at several timepoints is
+  followed between them. A voxel selected as two materials at one timepoint
+  is kept as neither.
+- **Layers are never kept**: not those of Segment Current, which are a
+  threshold of the whole volume, and not the result of a run.
+- **A kept voxel that is wrong stays wrong**, and the option only pays
+  where the kept voxels are right. With kept voxels taken from the exact
+  labels it gained 0.004 on 100 simulated cells. With the regions as a
+  scripted user selects them (6.7% of their voxels in another material) it
+  cost 0.010 to 0.019 on six cells; without the edge voxels (1.6%) it cost
+  0.001, within its interval of zero. Layers kept cost 0.033. The health
+  check reports how many voxels were kept and warns from half of the usable
+  voxels.
 
 **Where a material is defined** (both runs, `model.segmentations`). At the
 reference timepoint when it was segmented there. A phase that forms later

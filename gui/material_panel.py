@@ -238,20 +238,23 @@ class MaterialPanel(QWidget):
         self.time_check.toggled.connect(self._sync_hold)
         options_layout.addWidget(self.time_check)
 
-        self.hold_check = QCheckBox("Keep the voxels I segmented")
+        self.hold_check = QCheckBox("Keep the regions I selected")
         self.hold_check.setChecked(False)
         # Measured only together with the two options above
         self.hold_check.setEnabled(False)
         self.hold_check.setToolTip(
-            "Every voxel you segmented stays the material you gave it, at\n"
-            "the timepoint you segmented it, and the run decides the rest\n"
-            "of the series around those voxels. A material that forms\n"
-            "during the series can be segmented at several timepoints and\n"
-            "is then followed between them.\n\n"
-            "Use it for regions you segmented with care (Region Grow, a\n"
-            "drawn region), not for a segmentation of the whole volume: a\n"
-            "voxel given the wrong material stays wrong. Only your own\n"
-            "segmentations are kept, not the result of an earlier run."
+            "The voxels of every region you selected in the volume (Region\n"
+            "Grow, the box) stay the material you saved it as, at the\n"
+            "timepoint you selected it, and the run decides the rest of\n"
+            "the series around them. The voxels at the edge of a region\n"
+            "are not kept: that is where a selection is least certain.\n\n"
+            "A kept voxel of the wrong material stays wrong. On simulated\n"
+            "series this option gained a little where every kept voxel\n"
+            "was right, and lost more than that where the regions had\n"
+            "leaked into a neighbour (docs/validation.md). Use it for\n"
+            "regions you have checked, and leave it off otherwise.\n\n"
+            "Layers are not kept: neither those of Segment Current nor\n"
+            "the result of an earlier run."
         )
         self.hold_check.toggled.connect(self._sync_hold)
         options_layout.addWidget(self.hold_check)
@@ -263,9 +266,9 @@ class MaterialPanel(QWidget):
         kept_row.addWidget(self.kept_label, 1)
         self.forget_btn = QPushButton("Forget these")
         self.forget_btn.setToolTip(
-            "Forgets the segmentations that earlier runs replaced with\n"
-            "their result. The segmentations on screen that you made\n"
-            "yourself are still kept on the next run."
+            "Forgets every region you selected in the volume. The\n"
+            "materials are then measured on their layers, and no voxel\n"
+            "is kept."
         )
         self.forget_btn.clicked.connect(self.forget_kept_requested.emit)
         kept_row.addWidget(self.forget_btn)
@@ -347,13 +350,15 @@ class MaterialPanel(QWidget):
         self.kept_label.setVisible(shown)
         self.forget_btn.setVisible(shown and bool(self._kept_text))
         self.kept_label.setText(
-            self._kept_text or "Nothing you segmented is on screen yet."
+            self._kept_text
+            or "No region selected in the volume yet: nothing would be kept."
         )
 
     def set_kept_segmentations(self, kept) -> None:
-        """Show what a run would keep: ``{material: [timepoints]}``."""
+        """Show what a run would keep: ``{material: [timepoints]}`` of the
+        regions selected in the volume."""
         self._kept_text = (
-            "Will keep: " + "; ".join(
+            "Will keep the regions of: " + "; ".join(
                 f"{name} ({', '.join(f'T{int(t)}' for t in timepoints)})"
                 for name, timepoints in kept.items()
             ) if kept else ""

@@ -1,6 +1,45 @@
 # Bug-fix and cleanup notes
 
-## Kept segmentations and where a material is defined (latest)
+## Regions selected in the volume (latest)
+
+From the first runs of the series model through the application's own path
+on simulated cells ([validation.md](validation.md#10-the-series-model)).
+
+* **With the series model, a material selected in the volume is measured on
+  the region selected**, not on its layer. The layer of *Segment Current* is
+  every voxel of the volume inside the histogram selection; with noise it
+  holds voxels of other materials, and a class measured on it cost 0.020
+  mean Dice on six cells. The slice viewer's selection (Region Grow in the
+  volume or in a slice, the box) is remembered when its histogram selection
+  is saved as a class, on the full grid when the display is binned
+  (`model/segmentations.py`: `selection_volume`, `SelectedRegions`,
+  `region_definitions`; `gui/main_window.py`: `_remember_spatial_selection`,
+  `_adopt_selected_region`). A region is used when it has at least 100
+  voxels and was selected at the timepoint the material is defined at. The
+  Materials table shows *region* as the source of such a material. The
+  standard run is unchanged.
+* **A class reshaped by hand on the histogram loses its regions**, and a
+  selection reshaped before it is saved never gets one: the class is then a
+  histogram selection and is measured on its layer.
+* **Keep the voxels I segmented is now Keep the regions I selected.** It
+  kept the user's layers. Through the application on six cells that cost
+  0.033 mean Dice (13.6% of the kept voxels were in another material), and
+  the regions as selected cost 0.010 to 0.019 (6.7%). It now keeps the
+  regions selected in the volume without the voxels at their edge
+  (`region_interiors`; 1.6%, −0.001, within its interval of zero), and
+  never a layer. The gain measured before (+0.004 on 100 cells) was with
+  kept voxels taken from the exact labels. Off by default, as before.
+  *Forget these* now drops every region.
+* **`python -m validation.run` has a `series_model` scenario**: the table of
+  the series model on the phantom (standard run, surroundings, both, both
+  with regions kept; three noise levels, five seeds), which until now came
+  from a calculation outside the repository. It reproduces the published
+  numbers.
+* Corrected in [validation.md](validation.md#10-the-series-model): at
+  × 2.5 noise the series model finds the thin product layer better than the
+  standard run (0.58 against 0.27), not worse.
+
+## Kept segmentations and where a material is defined
 
 Two changes from the test with the product segmented at three timepoints
 ([validation.md](validation.md#10-the-series-model)).

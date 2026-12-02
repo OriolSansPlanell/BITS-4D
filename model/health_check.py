@@ -433,9 +433,9 @@ def run_health_check(
                 f"{100 * share:.0f}% of the usable voxels were kept as you "
                 f"segmented them ({described}).",
                 "The run decided only the rest. Keeping is meant for "
-                "regions you segmented with care, not for a segmentation of "
-                "the whole volume. Untick 'Keep the voxels I segmented' to "
-                "let the run decide every voxel.",
+                "regions you have checked, not for most of the volume. "
+                "Untick 'Keep the regions I selected' to let the run decide "
+                "every voxel.",
             ))
         else:
             report.findings.append(Finding(

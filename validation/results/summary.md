@@ -130,3 +130,80 @@ Mean Dice per class over the series (1 = perfect).
 | Product | coefficients, exact | 0.970 | 0.928 | 0.987 | 0.979 | 0.752 | 0.923 | 3.69 | 0.049 |
 | Product | coefficients, +5% error | 0.975 | 0.942 | 0.995 | 0.982 | 0.793 | 0.937 | 3.93 | 0.037 |
 | Product | coefficients, +15% error | 0.968 | 0.923 | 0.980 | 0.978 | 0.647 | 0.899 | 2.85 | 0.054 |
+
+### series_model
+
+| setting | method | Air | Aluminium | Electrolyte | Lithium | Product | mean | seconds | unclassified | smoothing | product_T1_T2 | product_at_T0 | refusals |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| noise x1, seed=0 | standard | 0.975 | 0.941 | 0.994 | 0.983 | 0.788 | 0.936 | 3.75 | 0.038 | 8.000 | 0.889 | 0.002 | 0 |
+| noise x1, seed=0 | surroundings | 0.999 | 0.988 | 0.994 | 0.966 | 0.580 | 0.905 | 2.17 | 0.015 | 0.000 | 0.269 | 0.000 | 0 |
+| noise x1, seed=0 | surroundings + through the series | 1.000 | 0.988 | 0.996 | 0.970 | 0.753 | 0.942 | 2.25 | 0.015 | 0.000 | 0.284 | 0.000 | 0 |
+| noise x1, seed=0 | the same, selected regions kept | 1.000 | 0.988 | 0.996 | 0.970 | 0.753 | 0.942 | 1.96 | 0.015 | 0.000 | 0.284 | 0.000 | 0 |
+| noise x1, seed=1 | standard | 0.976 | 0.945 | 0.994 | 0.983 | 0.781 | 0.936 | 3.81 | 0.036 | 8.000 | 0.871 | 0.002 | 0 |
+| noise x1, seed=1 | surroundings | 1.000 | 0.990 | 0.995 | 0.968 | 0.529 | 0.896 | 2.17 | 0.015 | 0.250 | 0.111 | 0.000 | 0 |
+| noise x1, seed=1 | surroundings + through the series | 1.000 | 0.989 | 0.996 | 0.972 | 0.705 | 0.932 | 1.97 | 0.015 | 0.000 | 0.143 | 0.000 | 0 |
+| noise x1, seed=1 | the same, selected regions kept | 1.000 | 0.989 | 0.996 | 0.972 | 0.705 | 0.932 | 2.01 | 0.015 | 0.000 | 0.143 | 0.000 | 0 |
+| noise x1, seed=2 | standard | 0.969 | 0.925 | 0.986 | 0.976 | 0.743 | 0.919 | 2.79 | 0.053 | 0.000 | 0.795 | 0.002 | 1 |
+| noise x1, seed=2 | surroundings | 1.000 | 0.990 | 0.994 | 0.961 | 0.530 | 0.895 | 2.21 | 0.016 | 0.250 | 0.116 | 0.000 | 0 |
+| noise x1, seed=2 | surroundings + through the series | 1.000 | 0.988 | 0.995 | 0.964 | 0.696 | 0.929 | 2.13 | 0.017 | 0.000 | 0.121 | 0.000 | 0 |
+| noise x1, seed=2 | the same, selected regions kept | 1.000 | 0.988 | 0.995 | 0.964 | 0.696 | 0.929 | 1.92 | 0.017 | 0.000 | 0.121 | 0.000 | 0 |
+| noise x1, seed=3 | standard | 0.976 | 0.941 | 0.994 | 0.983 | 0.773 | 0.933 | 4.21 | 0.037 | 16.000 | 0.845 | 0.002 | 0 |
+| noise x1, seed=3 | surroundings | 1.000 | 0.987 | 0.994 | 0.962 | 0.546 | 0.898 | 1.82 | 0.016 | 0.000 | 0.161 | 0.000 | 0 |
+| noise x1, seed=3 | surroundings + through the series | 1.000 | 0.988 | 0.996 | 0.965 | 0.716 | 0.933 | 2.09 | 0.017 | 0.000 | 0.171 | 0.000 | 0 |
+| noise x1, seed=3 | the same, selected regions kept | 1.000 | 0.988 | 0.996 | 0.965 | 0.716 | 0.933 | 1.91 | 0.017 | 0.000 | 0.171 | 0.000 | 0 |
+| noise x1, seed=4 | standard | 0.976 | 0.940 | 0.994 | 0.983 | 0.791 | 0.937 | 3.68 | 0.038 | 8.000 | 0.899 | 0.002 | 0 |
+| noise x1, seed=4 | surroundings | 1.000 | 0.988 | 0.994 | 0.966 | 0.563 | 0.902 | 1.67 | 0.015 | 0.000 | 0.215 | 0.000 | 0 |
+| noise x1, seed=4 | surroundings + through the series | 1.000 | 0.988 | 0.996 | 0.969 | 0.742 | 0.939 | 1.96 | 0.015 | 0.000 | 0.249 | 0.000 | 0 |
+| noise x1, seed=4 | the same, selected regions kept | 1.000 | 0.988 | 0.996 | 0.969 | 0.742 | 0.939 | 1.94 | 0.015 | 0.000 | 0.249 | 0.000 | 0 |
+| noise x1, mean of 5 seeds | standard |  |  |  |  | 0.775 | 0.932 |  |  |  | 0.860 | 0.002 |  |
+| noise x1, mean of 5 seeds | surroundings |  |  |  |  | 0.549 | 0.899 |  |  |  | 0.170 | 0.000 |  |
+| noise x1, mean of 5 seeds | surroundings + through the series |  |  |  |  | 0.723 | 0.935 |  |  |  | 0.190 | 0.000 |  |
+| noise x1, mean of 5 seeds | the same, selected regions kept |  |  |  |  | 0.723 | 0.935 |  |  |  | 0.190 | 0.000 |  |
+| noise x2.5, seed=0 | standard | 0.988 | 0.953 | 0.946 | 0.913 | 0.344 | 0.829 | 2.03 | 0.000 | 0.250 | 0.281 | 0.003 | 0 |
+| noise x2.5, seed=0 | surroundings | 0.998 | 0.980 | 0.993 | 0.979 | 0.667 | 0.923 | 2.95 | 0.001 | 0.250 | 0.535 | 0.001 | 0 |
+| noise x2.5, seed=0 | surroundings + through the series | 1.000 | 0.988 | 0.995 | 0.977 | 0.861 | 0.964 | 2.28 | 0.000 | 0.000 | 0.607 | 0.000 | 0 |
+| noise x2.5, seed=0 | the same, selected regions kept | 1.000 | 0.988 | 0.995 | 0.977 | 0.861 | 0.964 | 2.25 | 0.000 | 0.000 | 0.607 | 0.000 | 0 |
+| noise x2.5, seed=1 | standard | 0.989 | 0.954 | 0.947 | 0.915 | 0.331 | 0.827 | 2.14 | 0.000 | 0.250 | 0.255 | 0.003 | 0 |
+| noise x2.5, seed=1 | surroundings | 0.997 | 0.979 | 0.993 | 0.978 | 0.656 | 0.921 | 2.45 | 0.001 | 0.250 | 0.499 | 0.001 | 0 |
+| noise x2.5, seed=1 | surroundings + through the series | 1.000 | 0.986 | 0.995 | 0.976 | 0.832 | 0.958 | 2.21 | 0.000 | 0.000 | 0.522 | 0.000 | 0 |
+| noise x2.5, seed=1 | the same, selected regions kept | 1.000 | 0.986 | 0.995 | 0.976 | 0.832 | 0.958 | 2.24 | 0.000 | 0.000 | 0.522 | 0.000 | 0 |
+| noise x2.5, seed=2 | standard | 0.992 | 0.962 | 0.957 | 0.947 | 0.334 | 0.839 | 2.22 | 0.000 | 1.000 | 0.272 | 0.003 | 0 |
+| noise x2.5, seed=2 | surroundings | 0.997 | 0.977 | 0.992 | 0.975 | 0.660 | 0.920 | 2.82 | 0.002 | 0.250 | 0.515 | 0.001 | 0 |
+| noise x2.5, seed=2 | surroundings + through the series | 1.000 | 0.984 | 0.994 | 0.975 | 0.850 | 0.961 | 2.4 | 0.001 | 0.000 | 0.580 | 0.000 | 0 |
+| noise x2.5, seed=2 | the same, selected regions kept | 1.000 | 0.984 | 0.994 | 0.975 | 0.850 | 0.961 | 2.18 | 0.001 | 0.000 | 0.580 | 0.000 | 0 |
+| noise x2.5, seed=3 | standard | 0.988 | 0.952 | 0.946 | 0.914 | 0.350 | 0.830 | 2.26 | 0.000 | 0.250 | 0.288 | 0.003 | 0 |
+| noise x2.5, seed=3 | surroundings | 0.997 | 0.977 | 0.992 | 0.981 | 0.663 | 0.922 | 2.82 | 0.002 | 0.250 | 0.516 | 0.000 | 0 |
+| noise x2.5, seed=3 | surroundings + through the series | 1.000 | 0.984 | 0.993 | 0.977 | 0.843 | 0.959 | 2.2 | 0.000 | 0.000 | 0.554 | 0.000 | 0 |
+| noise x2.5, seed=3 | the same, selected regions kept | 1.000 | 0.984 | 0.993 | 0.977 | 0.843 | 0.959 | 2.13 | 0.000 | 0.000 | 0.554 | 0.000 | 0 |
+| noise x2.5, seed=4 | standard | 0.989 | 0.952 | 0.947 | 0.916 | 0.344 | 0.830 | 2.42 | 0.000 | 0.250 | 0.267 | 0.003 | 0 |
+| noise x2.5, seed=4 | surroundings | 0.998 | 0.979 | 0.993 | 0.977 | 0.675 | 0.924 | 2.51 | 0.001 | 0.250 | 0.554 | 0.001 | 0 |
+| noise x2.5, seed=4 | surroundings + through the series | 1.000 | 0.987 | 0.995 | 0.975 | 0.865 | 0.964 | 2.18 | 0.000 | 0.000 | 0.621 | 0.000 | 0 |
+| noise x2.5, seed=4 | the same, selected regions kept | 1.000 | 0.987 | 0.995 | 0.975 | 0.865 | 0.964 | 2.23 | 0.000 | 0.000 | 0.621 | 0.000 | 0 |
+| noise x2.5, mean of 5 seeds | standard |  |  |  |  | 0.341 | 0.831 |  |  |  | 0.270 | 0.003 |  |
+| noise x2.5, mean of 5 seeds | surroundings |  |  |  |  | 0.664 | 0.922 |  |  |  | 0.520 | 0.001 |  |
+| noise x2.5, mean of 5 seeds | surroundings + through the series |  |  |  |  | 0.850 | 0.961 |  |  |  | 0.580 | 0.000 |  |
+| noise x2.5, mean of 5 seeds | the same, selected regions kept |  |  |  |  | 0.850 | 0.961 |  |  |  | 0.580 | 0.000 |  |
+| noise x4, seed=0 | standard | 0.925 | 0.842 | 0.842 | 0.692 | 0.065 | 0.673 | 1.73 | 0.000 | 0.000 | 0.048 | 0.001 | 0 |
+| noise x4, seed=0 | surroundings | 0.995 | 0.968 | 0.987 | 0.961 | 0.727 | 0.928 | 3.44 | 0.000 | 0.500 | 0.787 | 0.001 | 0 |
+| noise x4, seed=0 | surroundings + through the series | 0.999 | 0.976 | 0.991 | 0.966 | 0.917 | 0.970 | 2.62 | 0.000 | 0.000 | 0.816 | 0.000 | 0 |
+| noise x4, seed=0 | the same, selected regions kept | 0.999 | 0.976 | 0.991 | 0.966 | 0.917 | 0.970 | 2.51 | 0.000 | 0.000 | 0.816 | 0.000 | 0 |
+| noise x4, seed=1 | standard | 0.953 | 0.872 | 0.877 | 0.756 | 0.054 | 0.703 | 2.27 | 0.000 | 0.250 | 0.040 | 0.001 | 0 |
+| noise x4, seed=1 | surroundings | 0.995 | 0.967 | 0.988 | 0.967 | 0.720 | 0.927 | 3.41 | 0.001 | 2.000 | 0.758 | 0.001 | 0 |
+| noise x4, seed=1 | surroundings + through the series | 0.999 | 0.974 | 0.990 | 0.975 | 0.912 | 0.970 | 3.5 | 0.000 | 0.250 | 0.783 | 0.000 | 0 |
+| noise x4, seed=1 | the same, selected regions kept | 0.999 | 0.974 | 0.990 | 0.975 | 0.912 | 0.970 | 2.95 | 0.000 | 0.250 | 0.783 | 0.000 | 0 |
+| noise x4, seed=2 | standard | 0.925 | 0.841 | 0.842 | 0.698 | 0.057 | 0.673 | 1.44 | 0.000 | 0.000 | 0.051 | 0.001 | 0 |
+| noise x4, seed=2 | surroundings | 0.995 | 0.964 | 0.987 | 0.971 | 0.714 | 0.926 | 3.49 | 0.000 | 0.500 | 0.703 | 0.001 | 0 |
+| noise x4, seed=2 | surroundings + through the series | 0.998 | 0.971 | 0.989 | 0.969 | 0.897 | 0.965 | 2.28 | 0.000 | 0.000 | 0.738 | 0.000 | 0 |
+| noise x4, seed=2 | the same, selected regions kept | 0.998 | 0.971 | 0.989 | 0.969 | 0.897 | 0.965 | 2.13 | 0.000 | 0.000 | 0.738 | 0.000 | 0 |
+| noise x4, seed=3 | standard | 0.924 | 0.841 | 0.842 | 0.693 | 0.063 | 0.673 | 1.54 | 0.000 | 0.000 | 0.051 | 0.001 | 0 |
+| noise x4, seed=3 | surroundings | 0.993 | 0.951 | 0.983 | 0.969 | 0.695 | 0.918 | 2.7 | 0.001 | 0.500 | 0.632 | 0.001 | 0 |
+| noise x4, seed=3 | surroundings + through the series | 0.997 | 0.957 | 0.984 | 0.967 | 0.881 | 0.957 | 2.45 | 0.000 | 0.000 | 0.689 | 0.000 | 0 |
+| noise x4, seed=3 | the same, selected regions kept | 0.997 | 0.957 | 0.984 | 0.967 | 0.881 | 0.957 | 2.3 | 0.000 | 0.000 | 0.689 | 0.000 | 0 |
+| noise x4, seed=4 | standard | 0.924 | 0.840 | 0.843 | 0.700 | 0.062 | 0.674 | 1.64 | 0.000 | 0.000 | 0.052 | 0.001 | 0 |
+| noise x4, seed=4 | surroundings | 0.994 | 0.954 | 0.985 | 0.972 | 0.736 | 0.928 | 2.73 | 0.001 | 0.500 | 0.756 | 0.001 | 0 |
+| noise x4, seed=4 | surroundings + through the series | 0.997 | 0.961 | 0.986 | 0.971 | 0.921 | 0.967 | 2.52 | 0.000 | 0.000 | 0.808 | 0.000 | 0 |
+| noise x4, seed=4 | the same, selected regions kept | 0.997 | 0.961 | 0.986 | 0.971 | 0.921 | 0.967 | 2.32 | 0.000 | 0.000 | 0.808 | 0.000 | 0 |
+| noise x4, mean of 5 seeds | standard |  |  |  |  | 0.060 | 0.679 |  |  |  | 0.050 | 0.001 |  |
+| noise x4, mean of 5 seeds | surroundings |  |  |  |  | 0.718 | 0.926 |  |  |  | 0.730 | 0.001 |  |
+| noise x4, mean of 5 seeds | surroundings + through the series |  |  |  |  | 0.906 | 0.966 |  |  |  | 0.770 | 0.000 |  |
+| noise x4, mean of 5 seeds | the same, selected regions kept |  |  |  |  | 0.906 | 0.966 |  |  |  | 0.770 | 0.000 |  |

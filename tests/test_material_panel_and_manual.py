@@ -100,12 +100,12 @@ def test_the_panel_says_what_a_run_would_keep(panel):
     assert panel.kept_label.isHidden()
     panel.hold_check.setChecked(True)
     assert not panel.kept_label.isHidden()
-    assert "Nothing you segmented" in panel.kept_label.text()
+    assert "No region selected" in panel.kept_label.text()
     assert panel.forget_btn.isHidden()
 
     panel.set_kept_segmentations({"Lithium": [0], "Product": [1, 3, 5]})
     assert panel.kept_label.text() == (
-        "Will keep: Lithium (T0); Product (T1, T3, T5)")
+        "Will keep the regions of: Lithium (T0); Product (T1, T3, T5)")
     assert not panel.forget_btn.isHidden()
     asked = []
     panel.forget_kept_requested.connect(lambda: asked.append(True))

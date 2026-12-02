@@ -185,15 +185,128 @@ def test_a_phase_segmented_twice_is_defined_at_its_last_segmentation(
     assert "(T" not in rows["Matrix"]["source"]
 
 
-def test_a_run_keeps_the_voxels_the_user_segmented(window, monkeypatch):
-    """Only the user's own segmentations, also after a run replaced them
-    with its result, and never the result of a run."""
+def _class_ids(window):
+    return {name: key for key, name in window._class_names().items()}
+
+
+def test_a_class_saved_from_a_selection_in_the_volume_keeps_its_region(
+        window, monkeypatch):
+    """Region Grow gives a histogram ROI; saved as a class, the class knows
+    the voxels that were selected, at the timepoint they were selected."""
+    for box in ("question", "information", "warning"):
+        monkeypatch.setattr(QMessageBox, box,
+                            staticmethod(lambda *a, **k: QMessageBox.Yes))
+    shape = window.dataset.get_volume_at_time(0)[0].shape
+    region = np.zeros(shape, dtype=bool)
+    region[:, 2:9, 11:15] = True                       # inside the deposit
+    window._on_create_histogram_roi_from_spatial(("mask", region), "z", 0)
+
+    pending = window._pending_region
+    assert pending is not None and pending["timepoint"] == 0
+    assert np.array_equal(pending["mask"], region)
+    assert not window._material_regions()              # not a class yet
+
+    monkeypatch.setattr(
+        QInputDialog, "getText", staticmethod(lambda *a, **k: ("Deposit", True))
+    )
+    window.dual_histogram._save_current_as_class()
+    assert window._pending_region is None
+    regions = window._material_regions()
+    assert list(regions) == ["Deposit"]
+    (timepoint, mask), = regions["Deposit"]
+    assert timepoint == 0 and np.array_equal(mask, region)
+
+    # A box in the slice shown is remembered the same way
+    window._on_create_histogram_roi_from_spatial((1.0, 2.0, 8.0, 12.0), "z", 1)
+    assert window._pending_region["mask"].sum() == 7 * 10
+    assert window._pending_region["mask"][1, 2:12, 1:8].all()
+    # An ROI drawn by hand afterwards is not that selection
+    roi_manager = window.dual_histogram.get_roi_manager()
+    roi_manager.set_rectangle_roi(300, 300, 700, 700)
+    monkeypatch.setattr(
+        QInputDialog, "getText", staticmethod(lambda *a, **k: ("Matrix", True))
+    )
+    window.dual_histogram._save_current_as_class()
+    assert list(window._material_regions()) == ["Deposit"]
+
+    # Renamed, the class keeps its region
+    roi_manager.named_rois[0]["name"] = "Lithium"
+    assert list(window._material_regions()) == ["Lithium"]
+
+    # Selected again at another timepoint: Edit, select, save
+    window._update_current_timepoint(2)
+    window.dual_histogram.roi_list_widget.setCurrentRow(0)
+    window.dual_histogram._edit_selected_class()
+    later = np.zeros(shape, dtype=bool)
+    later[:, 3:12, 11:14] = True
+    window._on_create_histogram_roi_from_spatial(("mask", later), "z", 0)
+    monkeypatch.setattr(
+        QInputDialog, "getText", staticmethod(lambda *a, **k: ("Lithium", True))
+    )
+    window.dual_histogram._save_current_as_class()
+    assert [t for t, _m in window._material_regions()["Lithium"]] == [0, 2]
+
+    # Its histogram ROI reshaped by hand: no longer a selection in the volume
+    names = [roi["name"] for roi in roi_manager.named_rois]
+    window.dual_histogram.roi_list_widget.setCurrentRow(names.index("Lithium"))
+    window.dual_histogram._edit_selected_class()
+    roi_manager.set_rectangle_roi(900, 900, 1300, 1300)
+    window.dual_histogram._save_current_as_class()
+    assert "Lithium" in [roi["name"] for roi in roi_manager.named_rois]
+    assert window._material_regions() == {}
+
+
+def test_with_the_series_model_a_material_is_measured_on_its_region(
+        window, monkeypatch):
+    """The layer of Segment Current is every voxel inside the histogram
+    ROI; the region is what the user selected. The standard run is not
+    changed."""
     pytest.importorskip("skimage")
     _segment_two_classes(window, monkeypatch)
-    block = np.zeros(window.dataset.get_volume_at_time(3)[0].shape, dtype=bool)
-    block[:, :4, :3] = True            # matrix, segmented as deposit on purpose
-    window.segmentation_masks[3] = [
-        (block, window._OVERLAY_COLORS[1], "Deposit")]
+    shape = window.dataset.get_volume_at_time(0)[0].shape
+    region = np.zeros(shape, dtype=bool)
+    region[:, 4:12, 1:8] = True                        # matrix
+    window._selected_regions().add(_class_ids(window)["Matrix"], 0, region)
+
+    rows = {row["name"]: row for row in window._refresh_material_panel()}
+    assert rows["Matrix"]["source"].startswith("region")
+    assert rows["Deposit"]["source"].startswith("drawn")
+
+    import model.series_model as series
+    seen = {}
+    original = series.run_series_model
+
+    def recording(dataset, definitions, *args, **kwargs):
+        seen["definitions"] = definitions
+        seen["held"] = kwargs.get("held")
+        return original(dataset, definitions, *args, **kwargs)
+
+    monkeypatch.setattr(series, "run_series_model", recording)
+    layer = dict(window._material_definitions(0))["Deposit"][1].copy()
+    _configure_panel(window, controls=())
+    panel = window.material_panel
+    panel.neighbourhood_check.setChecked(True)
+    panel.time_check.setChecked(True)
+    window._on_model_segmentation()
+
+    assert window.model_result is not None
+    timepoint, mask = seen["definitions"]["Matrix"]
+    assert timepoint == 0 and np.array_equal(mask, region)
+    assert np.array_equal(seen["definitions"]["Deposit"][1], layer)
+    assert seen["held"] == []                          # nothing kept unasked
+
+
+def test_a_run_keeps_the_regions_the_user_selected(window, monkeypatch):
+    """The interiors of the regions selected in the volume, and never a
+    layer: not those of Segment Current, not the result of a run."""
+    pytest.importorskip("skimage")
+    _segment_two_classes(window, monkeypatch)
+    shape = window.dataset.get_volume_at_time(3)[0].shape
+    block = np.zeros(shape, dtype=bool)
+    block[:, :6, :5] = True            # matrix, selected as deposit on purpose
+    inner = np.zeros(shape, dtype=bool)
+    inner[:, :5, :4] = True            # one voxel in from the region's edges
+    window._selected_regions().add(_class_ids(window)["Deposit"], 3, block)
     _configure_panel(window, controls=())
     panel = window.material_panel
     panel.neighbourhood_check.setChecked(True)
@@ -211,22 +324,24 @@ def test_a_run_keeps_the_voxels_the_user_segmented(window, monkeypatch):
     # The result replaced the user's layers, which are remembered
     assert all(not layers for layers in window._user_layers().values())
     assert window.segmentation_memory.summary() == {
-        "Matrix": [0], "Deposit": [0, 3]}
+        "Matrix": [0], "Deposit": [0]}
 
     panel.hold_check.setChecked(True)
     window._refresh_material_panel()
-    assert "Deposit (T0, T3)" in panel.kept_label.text()
+    assert "Deposit (T3)" in panel.kept_label.text()
+    assert "Matrix" not in panel.kept_label.text()     # a layer is not kept
     window._on_model_segmentation()
-    assert deposit_at(3)[block].all()          # kept, right or wrong
+    assert deposit_at(3)[inner].all()          # kept, right or wrong
     assert not deposit_at(2)[block].any()      # ... at that timepoint only
     kept = window.model_result.series_model["held"]
-    assert ("Deposit", 3) in [(e["name"], e["timepoint"]) for e in kept]
+    assert [(e["name"], e["timepoint"], e["voxels"]) for e in kept] == [
+        ("Deposit", 3, int(inner.sum()))]
     assert any("kept as you segmented" in finding.message
                for finding in window.health_report.findings)
 
-    # Forgotten, only what is on screen counts: results, which are not kept
+    # Forgotten, nothing is kept: layers never are
     panel.forget_btn.click()
-    assert window.segmentation_memory.summary() == {}
+    assert len(window.selected_regions) == 0
     window._on_model_segmentation()
     assert window.model_result.series_model["held"] == []
     assert not deposit_at(3)[block].any()
