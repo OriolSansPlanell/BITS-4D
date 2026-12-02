@@ -248,6 +248,87 @@ def coefficients(quick=False) -> List[dict]:
     return rows
 
 
+def series_model(quick=False) -> List[dict]:
+    """The series model against the standard run, as the noise grows.
+
+    Through the application's entry point (automatic smoothing, guards).
+    "kept" also keeps the regions the materials are defined from, and the
+    product's region at two further timepoints, each without the voxels at
+    its edge (the option "Keep the regions I selected"). Extra
+    columns: the Dice of the product while it is one and two voxels thick
+    (T1 and T2), the share of the volume labelled product at T0, where there
+    is none, and whether the guards would refuse the result.
+    """
+    from model.segmentations import held_segmentations, region_interiors
+    from model.series_model import SeriesModelSettings
+    from validation.phantom import NOISE
+
+    controls = ("Air", "Aluminium")
+    runs = {
+        "standard": dict(),
+        "surroundings": dict(series_model=SeriesModelSettings(time=False),
+                             controls=controls),
+        "surroundings + through the series": dict(series_model=True,
+                                                  controls=controls),
+        "the same, selected regions kept": dict(series_model=True,
+                                                controls=controls, kept=True),
+    }
+    scales = (1.0, 2.5) if quick else (1.0, 2.5, 4.0)
+    seeds_ = range(2 if quick else 5)
+    rows = []
+    for scale in scales:
+        for seed in seeds_:
+            phantom = make_phantom(seed=seed, noise=(NOISE[0] * scale,
+                                                     NOISE[1] * scale))
+            product = phantom.classes.index("Product") + 1
+            last = phantom.num_timepoints - 1
+            definitions = methods.definitions(phantom)
+            for name, options in runs.items():
+                options = dict(options)
+                if options.pop("kept", False):
+                    # As the application keeps them: every region without
+                    # the voxels at its edge
+                    born = definitions["Product"][0]
+                    regions = {material: [(timepoint, mask)] for material,
+                               (timepoint, mask) in definitions.items()}
+                    regions["Product"] += [
+                        (t, phantom.roi_masks(t)["Product"])
+                        for t in sorted({(born + last) // 2, last} - {born})]
+                    options["held"] = held_segmentations(
+                        region_interiors(regions))
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    (labels, details), seconds = _timed(
+                        methods.run_bits, phantom, return_details=True,
+                        **options)
+                thin = score_series(labels, phantom.labels, phantom.classes)
+                refused = (len(details["segmenter"].check_guards(details["outcome"]))
+                           if "segmenter" in details else "")
+                rows.append(_row(
+                    "series model", f"noise x{scale:g}, seed={seed}", name,
+                    _score(labels, phantom), seconds,
+                    smoothing=details["smoothing"],
+                    product_T1_T2=round(float(np.mean(
+                        thin["Product"]["dice"][1:3])), 4),
+                    product_at_T0=round(float(np.mean(labels[0] == product)), 5),
+                    refusals=refused))
+        for name in runs:
+            mine = [row for row in rows if row["method"] == name
+                    and row["setting"].startswith(f"noise x{scale:g},")]
+            rows.append({
+                "scenario": "series model",
+                "setting": f"noise x{scale:g}, mean of {len(mine)} seeds",
+                "method": name,
+                "mean": round(float(np.mean([r["mean"] for r in mine])), 3),
+                "Product": round(float(np.mean([r["Product"] for r in mine])), 3),
+                "product_T1_T2": round(float(np.mean(
+                    [r["product_T1_T2"] for r in mine])), 2),
+                "product_at_T0": round(float(np.mean(
+                    [r["product_at_T0"] for r in mine])), 5),
+            })
+    return rows
+
+
 SCENARIOS = {
     "baselines": baselines,
     "seeds": seeds,
@@ -258,6 +339,7 @@ SCENARIOS = {
     "misregistration": misregistration,
     "class_shapes": class_shapes,
     "coefficients": coefficients,
+    "series_model": series_model,
 }
 
 

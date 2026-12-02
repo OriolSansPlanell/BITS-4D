@@ -3,7 +3,7 @@
 Every number on this page is produced by
 
 ```bash
-python -m validation.run          # ~4 min on 4 cores; tables → validation/results/
+python -m validation.run          # ~7 min on 4 cores; tables → validation/results/
 python -m validation.scaling      # time and memory of the spatial pass
 ```
 
@@ -256,9 +256,9 @@ process on a 4-core cloud container. Peak memory is what the pass allocates
 The two options *Use each voxel's surroundings* and *Follow each voxel
 through the series* ([model_segmentation.md](model_segmentation.md)).
 
-**On this phantom**, through the application's entry point
-(`run_series_model`: automatic smoothing, guards), five seeds, mean Dice;
-the noise is scaled from the default:
+**On this phantom** (scenario `series_model` of `validation.run`), through
+the application's entry point (`run_series_model`: automatic smoothing,
+guards), five seeds, mean Dice; the noise is scaled from the default:
 
 | noise | standard | surroundings | surroundings + through the series |
 |---|---|---|---|
@@ -267,18 +267,21 @@ the noise is scaled from the default:
 | × 4 | 0.679 | 0.926 | 0.966 |
 
 - The gain grows with the noise. At the default noise the two are level.
-- **Thin layers are the cost.** The product is one voxel thick at T1 and two
-  at T2. At the default noise the standard run finds it there (Dice 0.86,
-  mean of the two timepoints) and the series model mostly does not (0.19):
-  a layer under the blur width is a mixture of three materials, and the
-  tight classes read it as the boundary between its neighbours. With more
-  noise the classes are wider and the difference closes (0.58 against 0.27
-  at × 2.5).
+- **Thin layers are the cost at low noise.** The product is one voxel thick
+  at T1 and two at T2. At the default noise the standard run finds it there
+  (Dice 0.86, mean of the two timepoints) and the series model mostly does
+  not (0.19): a layer under the blur width is a mixture of three materials,
+  and the tight classes read it as the boundary between its neighbours.
+  With more noise the order reverses: at × 2.5 the standard run finds it
+  at 0.27 and the series model at 0.58, at × 4 at 0.05 and 0.77.
 - Followed through the series, no voxel is labelled as product before the
   product exists. The standard run labels some at T0 in every seed.
-- No series-model run was refused by the guards (15 runs each); the search
-  usually settles at no smoothing, because the denoised evidence is already
-  smooth.
+- No series-model run was refused by the guards (15 runs each); with both
+  options the search settles at no smoothing in 14 of the 15, because the
+  denoised evidence is already smooth.
+- *Keep the regions I selected* changes nothing here (the fourth run of
+  the scenario; same mean Dice at every noise level): the regions of this
+  phantom lie inside the materials and were already labelled correctly.
 
 **On 100 simulated cells.** The model was developed outside the application
 on tomographic series simulated with DIANA (100 cells, 7 dose levels, 64 to
@@ -303,9 +306,29 @@ What differs from the 100-cell run, and what is still open:
   left every interface unlabelled. On the same 15 datasets it changed mean
   Dice by +0.007 on average and lowered it on none; it is not in the table
   above.
-- **The application's own path has not been run on the 100 cells**: regions
-  as *Segment Current* produces them (every voxel inside the histogram
-  region, not the grown region's own), the automatic smoothing, the guards.
+- **The application's own path has been run on six of the 100 cells, not
+  on all of them** (`diana_bits_model.py --application`, 128 voxels, three
+  dose levels, 18 series): `run_series_model` as the Materials tab calls
+  it, with the smoothing search, the guards and the health check. Mean
+  Dice, and paired differences over the six cells with their 95% interval:
+
+  | | mean Dice |
+  |---|---|
+  | standard run | 0.856 |
+  | both options, each class measured on its layer | 0.907 |
+  | both options, each class measured on the selected region | 0.928 |
+  | the prototype on the same series (table above) | 0.922 |
+  | region instead of layer | +0.020 [+0.005, +0.038] |
+  | application instead of prototype | +0.006 [+0.002, +0.012] |
+
+  The layer of *Segment Current* is every voxel of the volume inside the
+  histogram selection; the region is what Region Grow selected. Before
+  this run the application measured every class on its layer, which is the
+  second row. It now measures a class on its region where there is one
+  ([model_segmentation.md](model_segmentation.md)). The guards refused
+  none of the 18 series with both options and one with the standard run;
+  the smoothing search chose no smoothing in 17. Six cells are a pilot:
+  the intervals are wide and the 100-cell run is still to be made.
 - One real series has not been segmented with it.
 
 **Displacement between timepoints** (same 100 cells, 128 and 256 voxels,
@@ -378,9 +401,24 @@ cells with their 95% interval:
   segmentation.** It cost 0.003 and 0.001. In these cells the product is
   present from the second timepoint, so the rule can only remove voxels
   that are there; a series in which a phase forms late was not simulated.
-- **The kept voxels were right.** The scripted user's regions lie inside
-  the exact labels. A real region has errors, and a kept error is not
-  corrected (`tests/test_series_model.py` pins that behaviour).
+- **The kept voxels were right, and the gain depends on it.** In the table
+  the kept voxels are the scripted user's regions cut to the exact labels.
+  A real region has errors, and a kept error is not corrected
+  (`tests/test_series_model.py` pins that behaviour). Through the
+  application on six of the cells (128 voxels, 18 series,
+  `--application --extras`), with nothing to cut the regions to:
+
+  | kept | kept voxels in another material | against nothing kept |
+  |---|---|---|
+  | the layers of *Segment Current*, three segmentations | 13.6% | −0.033 [−0.042, −0.028] |
+  | the regions as selected, one segmentation | 6.7% | −0.010 [−0.013, −0.006] |
+  | the regions as selected, three segmentations | 7.6% | −0.019 [−0.022, −0.016] |
+  | the regions without their edge voxels, one | 1.6% | −0.001 [−0.002, +0.001] |
+  | the regions without their edge voxels, three | 1.7% | −0.001 [−0.003, +0.000] |
+
+  The option was merged keeping layers. It now keeps the regions selected
+  in the volume without their edge voxels (*Keep the regions I selected*),
+  which on this pilot neither gains nor loses. It stays off by default.
 - The application's code gives the same label as the prototype for every
   voxel of 54 runs on six of these cells (128 voxels, three dose levels;
   one segmentation, one kept, three kept).

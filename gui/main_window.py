@@ -68,6 +68,10 @@ class BiTS4DMainWindow(QMainWindow):
         # Which layers are the user's own segmentations and which a run
         # wrote (model.segmentations.SegmentationMemory), made when needed
         self.segmentation_memory = None
+        # Regions selected in the volume (model/segmentations.py)
+        self.selected_regions = None
+        self._pending_region = None
+        self._region_rois = {}
         self._manual_window = None
         # segmentation_masks: {timepoint -> [(mask_3d, color, name), ...]}
         # Each entry is one coloured segmentation layer for that timepoint.
@@ -1106,6 +1110,10 @@ class BiTS4DMainWindow(QMainWindow):
         self.model_result = None
         if getattr(self, "segmentation_memory", None) is not None:
             self.segmentation_memory.clear()
+        if getattr(self, "selected_regions", None) is not None:
+            self.selected_regions.clear()
+        self._pending_region = None
+        self._region_rois = {}
         self._last_kmeans_cluster_selections = []
         self._cluster_timepoint = None
         self.physics_materials = None
@@ -1515,6 +1523,7 @@ class BiTS4DMainWindow(QMainWindow):
         """
         roi_manager = self.dual_histogram.get_roi_manager()
         has_roi = roi_manager.has_roi()
+        self._adopt_selected_region()
 
         if not has_roi and self.dataset is not None:
             self.slice_viewer._clear_highlight()
@@ -1648,6 +1657,13 @@ class BiTS4DMainWindow(QMainWindow):
                 roi_manager = self.dual_histogram.get_roi_manager()
                 roi_manager.set_rectangle_roi(*hist_roi_coords)
             
+            # The voxels selected stay known: with the series model the
+            # class saved from this ROI is measured on them
+            self._remember_spatial_selection(
+                spatial_coords[1] if is_mask else spatial_coords,
+                axis, slice_index, neutron_vol.shape,
+            )
+
             # Update histogram display (trigger ROI update)
             self.dual_histogram._on_roi_updated()
             
@@ -2593,6 +2609,8 @@ class BiTS4DMainWindow(QMainWindow):
         discard them; otherwise they stay as ordinary layers (now with no
         class controlling their visibility).
         """
+        if getattr(self, "selected_regions", None) is not None:
+            self.selected_regions.keep_only(self._class_names())
         if not discard_segmentation:
             return
 
@@ -4732,6 +4750,93 @@ class BiTS4DMainWindow(QMainWindow):
             self._material_segmentations(reference), reference
         )
 
+    def _selected_regions(self):
+        if getattr(self, "selected_regions", None) is None:
+            from model.segmentations import SelectedRegions
+            self.selected_regions = SelectedRegions()
+        return self.selected_regions
+
+    def _remember_spatial_selection(self, selection, axis, slice_index,
+                                    display_shape):
+        """Hold the voxels just selected until their ROI is saved as a class.
+
+        *selection* is what the slice viewer sent (a Region Grow mask or a
+        rectangle), on the display grid; it is stored on the full grid.
+        """
+        from model.segmentations import selection_volume
+        from utils.display_downsampler import DisplayDownsampler
+
+        self._pending_region = None
+        try:
+            mask = selection_volume(display_shape, selection, axis, slice_index)
+            timepoint = self.dataset.current_timepoint
+            full_shape = self.dataset.get_volume_at_time(timepoint)[0].shape
+            if mask.shape != tuple(full_shape):
+                mask = DisplayDownsampler.upscale_mask(
+                    mask, self.display_bin_factor, full_shape)
+            roi = self.dual_histogram.get_roi_manager()._active_entry()
+        except Exception as error:  # the ROI is still made; only the region is not kept
+            import sys
+            print(f"  Selected region not remembered: {error}", file=sys.stderr)
+            return
+        if roi is not None and mask.any():
+            self._pending_region = {
+                "timepoint": int(timepoint), "mask": mask, "roi": roi,
+            }
+
+    def _adopt_selected_region(self):
+        """Give the pending region to the class saved from its ROI.
+
+        The class is recognised by its shape on the histogram: an ROI that
+        was reshaped by hand before being saved is no longer the selection
+        made in the volume, and its class is measured on its layer. For the
+        same reason a class whose ROI is reshaped by hand later (Edit, then
+        save) loses the regions it had.
+        """
+        from model.segmentations import same_selection
+
+        named = self.dual_histogram.get_roi_manager().named_rois
+        shapes = getattr(self, "_region_rois", None)
+        if shapes is None:
+            shapes = self._region_rois = {}
+        changed = False
+        pending = getattr(self, "_pending_region", None)
+        if pending is not None:
+            for roi in named:
+                if same_selection(roi, pending["roi"]):
+                    self._selected_regions().add(
+                        roi["class_id"], pending["timepoint"], pending["mask"])
+                    shapes[roi["class_id"]] = pending["roi"]
+                    self._pending_region = None
+                    changed = True
+                    break
+        for roi in named:
+            shape = shapes.get(roi["class_id"])
+            if shape is not None and not same_selection(roi, shape):
+                self._selected_regions().forget(key=roi["class_id"])
+                del shapes[roi["class_id"]]
+                changed = True
+        if changed and self.dataset:
+            self._refresh_material_panel()
+
+    def _class_names(self):
+        """``{class number: name}`` of the classes in the selection panel."""
+        return {
+            roi["class_id"]: roi["name"]
+            for roi in self.dual_histogram.get_roi_manager().named_rois
+        }
+
+    def _material_regions(self, names=None):
+        """The regions selected in the volume, ``{name: [(timepoint, mask)]}``.
+
+        Only of classes that still exist, under the names they have now.
+        """
+        regions = self._selected_regions().segmentations(self._class_names())
+        if names is not None:
+            regions = {name: entries for name, entries in regions.items()
+                       if name in names}
+        return regions
+
     def _segmentation_memory(self):
         if getattr(self, "segmentation_memory", None) is None:
             from model.segmentations import SegmentationMemory
@@ -4750,12 +4855,16 @@ class BiTS4DMainWindow(QMainWindow):
         }
 
     def _forget_kept_segmentations(self):
-        """Materials tab: forget the segmentations earlier runs replaced."""
+        """Materials tab: forget the regions selected in the volume."""
+        self._selected_regions().clear()
+        self._pending_region = None
+        self._region_rois = {}
         self._segmentation_memory().forget()
         if self.dataset:
             self._refresh_material_panel()
         self.status_bar.showMessage(
-            "Forgot the segmentations that earlier runs replaced"
+            "Forgot the regions selected in the volume: the materials are "
+            "measured on their layers, and no voxel is kept"
         )
 
     def _material_reference_timepoint(self) -> int:
@@ -4777,8 +4886,8 @@ class BiTS4DMainWindow(QMainWindow):
             return []
         reference = self._material_reference_timepoint()
         definitions = self._material_definitions(reference)
-        # What a run would keep: the user's own segmentations, on screen or
-        # replaced by the result of an earlier run
+        # Where the user segmented each material: on screen, or replaced by
+        # the result of an earlier run
         kept = self._segmentation_memory().summary(
             self._user_layers(), names=definitions
         )
@@ -4789,15 +4898,29 @@ class BiTS4DMainWindow(QMainWindow):
                 return ""
             return " (" + ", ".join(f"T{t}" for t in timepoints) + ")"
 
+        from model.segmentations import defined_on_regions
+        on_region = defined_on_regions(
+            definitions, self._material_regions(names=definitions))
+
+        def source(name):
+            # With the series model the material is measured on the region
+            # selected in the volume, not on its layer
+            return "region" if name in on_region else self._material_source(name)
+
         materials = [
             {
                 "name": name,
-                "source": self._material_source(name) + where(name, timepoint),
+                "source": source(name) + where(name, timepoint),
                 "voxels": int(np.count_nonzero(mask)),
             }
             for name, (timepoint, mask) in definitions.items()
         ]
-        self.material_panel.set_kept_segmentations(kept)
+        self.material_panel.set_kept_segmentations(
+            self._selected_regions().summary({
+                key: name for key, name in self._class_names().items()
+                if name in definitions
+            })
+        )
         drawn = {m["name"] for m in materials}
         for name in (self.physics_materials or {}).get("targets", {}):
             if name not in drawn:
@@ -4868,8 +4991,15 @@ class BiTS4DMainWindow(QMainWindow):
             self._run_adaptive_tracking(settings, reference, masks)
             return
 
+        # With the series model a material selected in the volume is measured
+        # on the region selected, not on its layer, and the option keeps the
+        # interiors of those regions (model/segmentations.py). The standard
+        # run below uses the layers.
+        from model.segmentations import region_definitions, region_interiors
+        regions = self._material_regions(names=definitions)
+        series_definitions = region_definitions(definitions, regions)
         held = (
-            held_segmentations(memory.segmentations(names=definitions))
+            held_segmentations(region_interiors(regions))
             if settings.get("hold_segmentations") else []
         )
 
@@ -4905,7 +5035,7 @@ class BiTS4DMainWindow(QMainWindow):
                 return library
 
             return run_series_model(
-                self.dataset, definitions, reference,
+                self.dataset, series_definitions, reference,
                 self.global_histogram.x_edges, self.global_histogram.y_edges,
                 settings=SeriesModelSettings(
                     time=bool(settings.get("follow_through_series")),

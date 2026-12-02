@@ -848,18 +848,30 @@ sample every time. The run measures how far each timepoint sits from the
 first and the health check says so when it is more than a quarter of a
 voxel. Register the series before loading it, or leave this option off.
 <i>Preview this timepoint</i> never uses it.</div>
-<p><i>Keep the voxels I segmented</i> (needs both options above) fixes every
-voxel you segmented to the material you gave it, at the timepoint you
-segmented it. The run decides the rest of the series around those voxels. A
-kept voxel of a material that stays unchanged is fixed at every timepoint,
-and a phase you segmented at several timepoints is followed between them.
-Only your own segmentations are kept. That includes the ones an earlier run
-has since replaced with its result: the panel lists them, and <i>Forget
-these</i> drops them. The result of a run is never kept.</p>
-<div class="warn"><b>A kept voxel that is wrong stays wrong.</b> Use this
-for regions you segmented with care, such as Region Grow or a drawn region,
-and not for a segmentation of the whole volume. The health check reports how
-much was kept, and warns when it is half of the usable voxels or more.</div>
+<p><b>Regions you selected in the volume.</b> A class made with Region Grow
+or the box has two shapes: the region you selected, and its layer after
+<i>Segment Current</i>, which is every voxel of the volume inside the
+histogram selection. With either option above ticked, such a material is
+measured on the region, and the Materials table shows <i>region</i> as its
+source. This needs the class to be saved from the selection the tool made;
+if you reshape that selection on the histogram first, the class is measured
+on its layer. To select a material again at another timepoint, press
+<i>Edit</i> on the class, select the region there and save.</p>
+<p><i>Keep the regions I selected</i> (needs both options above) fixes the
+voxels of those regions to the material you saved them as, at the timepoint
+you selected them. The voxels at the edge of a region are not kept. The run
+decides the rest of the series around the kept voxels. A kept voxel of a
+material that stays unchanged is fixed at every timepoint, and a phase you
+selected at several timepoints is followed between them. The panel lists
+what would be kept, and <i>Forget these</i> drops every region. Layers are
+never kept: neither those of <i>Segment Current</i> nor the result of a
+run.</p>
+<div class="warn"><b>A kept voxel that is wrong stays wrong.</b> On simulated
+series this option gained a little where every kept voxel was right, and
+lost more than that where the regions had leaked into a neighbouring
+material. Leave it off unless you have checked the regions. The health check
+reports how much was kept, and warns when it is half of the usable voxels or
+more.</div>
 """
 
 _MATH_ALIGNMENT = """
