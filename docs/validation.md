@@ -306,29 +306,40 @@ What differs from the 100-cell run, and what is still open:
   left every interface unlabelled. On the same 15 datasets it changed mean
   Dice by +0.007 on average and lowered it on none; it is not in the table
   above.
-- **The application's own path has been run on six of the 100 cells, not
-  on all of them** (`diana_bits_model.py --application`, 128 voxels, three
-  dose levels, 18 series): `run_series_model` as the Materials tab calls
-  it, with the smoothing search, the guards and the health check. Mean
-  Dice, and paired differences over the six cells with their 95% interval:
+- **The application's own path has been run on the 100 cells at 128 and
+  256 voxels** (`diana_bits_model.py --application`, seven dose levels,
+  1400 series): `run_series_model` as the Materials tab calls it, with the
+  smoothing search, the guards, the health check and the seams filled.
+  Mean Dice, and paired differences over the cells with their 95% interval:
 
-  | | mean Dice |
-  |---|---|
-  | standard run | 0.856 |
-  | both options, each class measured on its layer | 0.907 |
-  | both options, each class measured on the selected region | 0.928 |
-  | the prototype on the same series (table above) | 0.922 |
-  | region instead of layer | +0.020 [+0.005, +0.038] |
-  | application instead of prototype | +0.006 [+0.002, +0.012] |
+  | | 128 | 256 |
+  |---|---|---|
+  | standard run | 0.848 | 0.892 |
+  | both options, each class measured on its layer | 0.907 | 0.937 |
+  | both options, each class measured on the selected region | 0.926 | 0.960 |
+  | the prototype on the same series (table above) | 0.920 | 0.958 |
+  | random forest / with the time step | 0.909 / 0.933 | 0.946 / 0.962 |
+  | region instead of layer | +0.018 [+0.012, +0.025] | +0.023 [+0.016, +0.032] |
+  | application instead of prototype | +0.006 [+0.004, +0.007] | +0.003 [+0.001, +0.004] |
+  | application − forest | +0.017 [+0.009, +0.024] | +0.014 [+0.008, +0.019] |
+  | application − forest with the time step | −0.007 [−0.015, +0.000] | −0.002 [−0.008, +0.004] |
 
   The layer of *Segment Current* is every voxel of the volume inside the
-  histogram selection; the region is what Region Grow selected. Before
-  this run the application measured every class on its layer, which is the
-  second row. It now measures a class on its region where there is one
-  ([model_segmentation.md](model_segmentation.md)). The guards refused
-  none of the 18 series with both options and one with the standard run;
-  the smoothing search chose no smoothing in 17. Six cells are a pilot:
-  the intervals are wide and the 100-cell run is still to be made.
+  histogram selection; the region is what Region Grow selected
+  ([model_segmentation.md](model_segmentation.md)). The search chose no
+  smoothing in 89% and 98% of the series.
+- **The guards and the health check do not catch every poor result.** They
+  refused 17 and 14 of the 700 series (mean Dice 0.893 and 0.929, against
+  0.927 and 0.961 accepted) and the health check failed in 17 and 18
+  (0.08 lower than where it passed). But a material other than the product
+  fell below a Dice of 0.5 in 28 and 11 series, and only 8 and 3 of those
+  were refused or failed. In the clearest cell the region grown for the
+  casing had leaked into the anode and the air (70% of its voxels casing);
+  the casing class took 60% of the cathode and the health check passed.
+- **The alignment check warns on registered data.** At 256 voxels 16 cells
+  get a warning at every dose; in the one series examined it reports 1.3
+  voxels between timepoints that are registered by construction, because
+  the growing product shifts the cross-correlation.
 - One real series has not been segmented with it.
 
 **Displacement between timepoints** (same 100 cells, 128 and 256 voxels,
@@ -405,8 +416,8 @@ cells with their 95% interval:
   the kept voxels are the scripted user's regions cut to the exact labels.
   A real region has errors, and a kept error is not corrected
   (`tests/test_series_model.py` pins that behaviour). Through the
-  application on six of the cells (128 voxels, 18 series,
-  `--application --extras`), with nothing to cut the regions to:
+  application, with nothing to cut the regions to, a pilot on six cells
+  (128 voxels, 18 series, `--application --extras`) compared what to keep:
 
   | kept | kept voxels in another material | against nothing kept |
   |---|---|---|
@@ -414,11 +425,25 @@ cells with their 95% interval:
   | the regions as selected, one segmentation | 6.7% | −0.010 [−0.013, −0.006] |
   | the regions as selected, three segmentations | 7.6% | −0.019 [−0.022, −0.016] |
   | the regions without their edge voxels, one | 1.6% | −0.001 [−0.002, +0.001] |
-  | the regions without their edge voxels, three | 1.7% | −0.001 [−0.003, +0.000] |
 
-  The option was merged keeping layers. It now keeps the regions selected
-  in the volume without their edge voxels (*Keep the regions I selected*),
-  which on this pilot neither gains nor loses. It stays off by default.
+  The option therefore keeps the regions selected in the volume without
+  their edge voxels (*Keep the regions I selected*). On the 100 cells
+  (2.3% and 1.5% of the kept voxels in another material):
+
+  | regions kept − nothing kept | 128 | 256 |
+  |---|---|---|
+  | mean over cells | +0.002 [+0.000, +0.005] | +0.002 [−0.001, +0.005] |
+  | median cell | −0.001 | −0.001 |
+  | cells higher | 45% | 38% |
+  | without the five cells that gain most | +0.000 [−0.001, +0.001] | −0.001 [−0.001, +0.000] |
+
+  The gain is a rescue: in the cell described above, keeping the cathode's
+  own region raises the cathode from 0.54 and 0.27 to 0.97, and the cell by
+  0.10 and 0.15. Elsewhere the option costs about 0.001. In this test the
+  kept regions cover almost all of every material, about as many voxels as
+  one timepoint holds, and the health check warns of it in nine runs of
+  ten; what a few carefully selected regions add was not measured. The
+  option stays off by default.
 - The application's code gives the same label as the prototype for every
   voxel of 54 runs on six of these cells (128 voxels, three dose levels;
   one segmentation, one kept, three kept).

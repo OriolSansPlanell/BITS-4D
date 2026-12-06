@@ -172,9 +172,10 @@ except the ones at their edge, to their material at the timepoint you
 selected them, and the run decides the rest around them. A phase that forms
 during the series can be selected at several timepoints (*Edit* the class,
 select the region at the other timepoint, save); it is defined from the
-last. Leave it off unless you have checked the regions: a kept voxel that is
-wrong stays wrong, and on simulated series the option gained only where every
-kept voxel was right
+last. Use it for regions you have checked: a kept voxel that is wrong stays
+wrong. On 100 simulated cells the option brought back a material that a
+leaked region had cost, in a few cells, and changed the result by about 0.001
+in the others
 ([model_segmentation.md](model_segmentation.md),
 [validation.md](validation.md#10-the-series-model)).
 

@@ -28,6 +28,11 @@ def _apply_correctness_fixes(main_window_cls: Type, slice_viewer_cls: Type) -> N
         roi_manager = self.dual_histogram.get_roi_manager()
         has_roi = roi_manager.has_roi()
 
+        # A class saved from a selection made in the volume takes the voxels
+        # that were selected (model/segmentations.py). This is the handler the
+        # window runs; the one in main_window.py is replaced by it.
+        self._adopt_selected_region()
+
         # Clearing the active editor ROI must not delete computed segmentation
         # layers.  It only removes the transient slice highlight when no saved
         # ROI remains.

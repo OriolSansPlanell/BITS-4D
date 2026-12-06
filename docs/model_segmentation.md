@@ -199,8 +199,8 @@ Materials tab switch it on; both are off by default.
   measures a material on its region when one of at least 100 voxels was
   selected at the timepoint the material is defined at
   (`model.segmentations.region_definitions`); the Materials table then
-  shows *region* as its source. On six simulated cells (128 voxels, three
-  dose levels) the class measured on the layer cost 0.020 mean Dice
+  shows *region* as its source. On 100 simulated cells the class measured
+  on the layer cost 0.018 and 0.023 mean Dice at 128 and 256 voxels
   ([validation.md](validation.md#10-the-series-model)).
 - The region is remembered when the class is saved from the histogram
   selection the tool made (`SelectedRegions`, one bit per voxel, by class
@@ -222,12 +222,13 @@ Materials tab switch it on; both are off by default.
   is kept as neither.
 - **Layers are never kept**: not those of Segment Current, which are a
   threshold of the whole volume, and not the result of a run.
-- **A kept voxel that is wrong stays wrong**, and the option only pays
-  where the kept voxels are right. With kept voxels taken from the exact
-  labels it gained 0.004 on 100 simulated cells. With the regions as a
-  scripted user selects them (6.7% of their voxels in another material) it
-  cost 0.010 to 0.019 on six cells; without the edge voxels (1.6%) it cost
-  0.001, within its interval of zero. Layers kept cost 0.033. The health
+- **A kept voxel that is wrong stays wrong.** On 100 simulated cells the
+  option restored a material that a leaked region had cost in a few cells
+  (one cell gained 0.10 to 0.15) and cost about 0.001 in the others; the
+  mean gain was 0.002 and fewer than half of the cells gained. With kept
+  voxels taken from the exact labels the gain was 0.004 on nearly every
+  cell. Keeping whole regions or layers instead cost 0.010 to 0.033 on a
+  pilot ([validation.md](validation.md#10-the-series-model)). The health
   check reports how many voxels were kept and warns from half of the usable
   voxels.
 

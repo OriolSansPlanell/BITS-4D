@@ -1520,6 +1520,9 @@ class BiTS4DMainWindow(QMainWindow):
 
         Clearing the active ROI must not delete computed segmentation layers;
         it only removes the transient slice highlight when no ROI remains.
+
+        Not the handler that runs: gui/runtime_fixes.py replaces it when the
+        package is imported. Anything added here must be added there.
         """
         roi_manager = self.dual_histogram.get_roi_manager()
         has_roi = roi_manager.has_roi()
