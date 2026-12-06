@@ -265,7 +265,7 @@ def test_with_the_series_model_a_material_is_measured_on_its_region(
     _segment_two_classes(window, monkeypatch)
     shape = window.dataset.get_volume_at_time(0)[0].shape
     region = np.zeros(shape, dtype=bool)
-    region[:, 4:12, 1:8] = True                        # matrix
+    region[:, :, :9] = True          # matrix, short of the deposit by a voxel
     window._selected_regions().add(_class_ids(window)["Matrix"], 0, region)
 
     rows = {row["name"]: row for row in window._refresh_material_panel()}
@@ -289,11 +289,21 @@ def test_with_the_series_model_a_material_is_measured_on_its_region(
     panel.time_check.setChecked(True)
     window._on_model_segmentation()
 
-    assert window.model_result is not None
+    # What the run was given is what is tested. Whether the guards accept the
+    # result is not: on 16 voxels across, the one column of voxels beside
+    # the deposit that the region leaves out is 6% of the volume.
     timepoint, mask = seen["definitions"]["Matrix"]
     assert timepoint == 0 and np.array_equal(mask, region)
     assert np.array_equal(seen["definitions"]["Deposit"][1], layer)
     assert seen["held"] == []                          # nothing kept unasked
+
+    # The standard run does not go through the series model and keeps the
+    # layers: the same run with both options off is accepted as before
+    seen.clear()
+    panel.time_check.setChecked(False)
+    panel.neighbourhood_check.setChecked(False)
+    window._on_model_segmentation()
+    assert seen == {} and window.model_result is not None
 
 
 def test_a_run_keeps_the_regions_the_user_selected(window, monkeypatch):

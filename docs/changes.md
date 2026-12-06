@@ -1,6 +1,27 @@
 # Bug-fix and cleanup notes
 
-## Regions selected in the volume (latest)
+## The handler that remembers a region, and the 100 cells (latest)
+
+* **Fixed: a class saved from a selection in the volume now receives its
+  region.** The step was added to `_on_roi_updated` in `gui/main_window.py`,
+  but `gui/runtime_fixes.py` replaces that method when the package is
+  imported, so it never ran: the series model measured every class on its
+  layer and *Keep the regions I selected* kept nothing. The call is now in
+  the handler that runs. Two interface tests failed on `main` because of
+  this and because one of them selected a region too small for its dataset.
+* **The series model has been run through the application on the 100
+  simulated cells** at 128 and 256 voxels
+  ([validation.md](validation.md#10-the-series-model)): 0.926 and 0.960
+  mean Dice, 0.006 and 0.003 above the prototype, 0.017 and 0.014 above the
+  random forest. Measuring a class on its region instead of its layer is
+  worth 0.018 and 0.023. *Keep the regions I selected* restores a material
+  lost to a leaked region in a few cells and costs about 0.001 in the rest.
+  The guards and the health check flag about a quarter of the series in
+  which a material is lost, and the alignment check warns on registered
+  data in 16 of the cells at 256 voxels. The text of the option and the
+  manual say what was measured.
+
+## Regions selected in the volume
 
 From the first runs of the series model through the application's own path
 on simulated cells ([validation.md](validation.md#10-the-series-model)).

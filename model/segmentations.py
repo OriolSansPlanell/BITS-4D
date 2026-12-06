@@ -22,19 +22,19 @@ the histogram sees it, and with noise also voxels of other materials whose
 values scatter into the selection. With the series model a material is
 measured on the region where one was selected at the timepoint the material
 is defined at (:func:`region_definitions`, :class:`SelectedRegions`); on
-six of the simulated cells the layer instead cost 0.020 mean Dice. The
-standard run uses the layers, as before.
+100 simulated cells the layer instead cost 0.018 and 0.023 mean Dice at 128
+and 256 voxels. The standard run uses the layers, as before.
 
 **Which voxels are kept.** With the series model, voxels can be kept as a
 material at a timepoint (:func:`held_segmentations`, used by
 :func:`model.series_model.run_series_model`). The application keeps the
 regions selected in the volume without the voxels at their edge
-(:func:`region_interiors`), and never a layer. Keeping pays only where the
-kept voxels are right: taken from the exact labels they gained 0.004 on the
-100 cells; on six cells through the application the regions as selected
-(6.7% of their voxels in another material) cost 0.010 to 0.019, the layers
-0.033, and the regions without their edge voxels 0.001, within the interval
-of zero.
+(:func:`region_interiors`), and never a layer. A kept voxel that is wrong
+stays wrong. Taken from the exact labels, kept voxels gained 0.004 on 100
+cells. Through the application on the same cells the regions without their
+edge voxels gained 0.002 on average, from a few cells in which a leaked
+region had cost a material; the median cell lost 0.001. On a pilot of six
+cells the regions as selected cost 0.010 to 0.019 and the layers 0.033.
 
 **Which layers are the user's.** The result of a run is written back as
 layers at every timepoint. :class:`SegmentationMemory` records which layers
